@@ -1,5 +1,6 @@
 """ShivAI chat app.  Run with:  python -m streamlit run app.py"""
 
+import hmac
 import html
 import re
 import time
@@ -14,6 +15,7 @@ from model.skills import skill_answer
 from model import web
 from model.picture_requests import is_more_request
 from model.context import answer_from_article, remember_from_question, resolve
+from model import feedback
 
 st.set_page_config(page_title="ShivAI", page_icon="🤖", layout="centered")
 
@@ -438,7 +440,36 @@ def render_web_images(images, source):
                 unsafe_allow_html=True)
 
 
-def render_message(message, animate=False):
+def on_rate(index):
+    """Save a 👍/👎 when the user clicks it."""
+    value = state.get(f"rate-{index}")
+    message = state.messages[index]
+    if value is None:
+        message.pop("rating", None)
+        return
+    message["rating"] = "up" if value == 1 else "down"
+    feedback.save(message.get("question"), message["content"], message.get("source"),
+                  message["rating"])
+
+
+def render_feedback(message, index):
+    st.feedback("thumbs", key=f"rate-{index}", on_change=on_rate, args=(index,))
+
+    if message.get("rating") == "down" and not message.get("suggested"):
+        with st.form(key=f"fix-form-{index}", border=False, clear_on_submit=True):
+            suggestion = st.text_input(
+                "What should ShivAI have answered? (optional)", key=f"fix-{index}",
+                placeholder="Type the correct answer to help ShivAI learn…")
+            if st.form_submit_button("Send") and suggestion.strip():
+                feedback.save(message.get("question"), message["content"],
+                              message.get("source"), "down", suggestion)
+                message["suggested"] = True
+                st.rerun()
+    elif message.get("suggested"):
+        st.caption("✅ Thanks! Your answer was saved and will be reviewed.")
+
+
+def render_message(message, animate=False, index=None):
     avatar = "🧑" if message["role"] == "user" else "🤖"
     with st.chat_message(message["role"], avatar=avatar):
         render_attachments(message.get("attachments", []))
@@ -453,6 +484,50 @@ def render_message(message, animate=False):
             render_web_images(message.get("web_images"), message.get("source"))
         if message.get("source") and state.get("show_sources", True):
             st.markdown(badge_html(message["source"]), unsafe_allow_html=True)
+        if message["role"] == "assistant" and index is not None and message.get("question"):
+            render_feedback(message, index)
+
+
+# ------------------------------------------------------------------ admin --
+
+
+def get_admin_password():
+    """The admin password from Streamlit secrets, or None when not configured."""
+    try:
+        return st.secrets.get("admin_password")
+    except Exception:  # no secrets file
+        return None
+
+
+def render_admin_panel():
+    records = feedback.latest_per_question(feedback.load())
+    stats = feedback.summary(records)
+    a, b, c = st.columns(3)
+    a.metric("👍", stats["up"])
+    b.metric("👎", stats["down"])
+    c.metric("Fixes", stats["suggestions"])
+
+    disliked = [r for r in records if r["rating"] == "down"][-15:]
+    if disliked:
+        st.markdown("**Recent 👎 answers**")
+        for record in reversed(disliked):
+            line = f"- **Q:** {record['question']}  \n  **A:** {record['answer'][:90]}…"
+            if record.get("suggestion"):
+                line += f"  \n  **Fix:** {record['suggestion']}"
+            st.markdown(line)
+
+    if records:
+        st.download_button("⬇️ All feedback (.jsonl)",
+                           feedback.FEEDBACK_FILE.read_text(encoding="utf-8"),
+                           file_name="shivai-feedback.jsonl", width="stretch")
+        conversations = feedback.to_conversations(records)
+        if conversations.strip():
+            st.download_button("⬇️ New knowledge (.txt)", conversations,
+                               file_name="new_conversations.txt", width="stretch",
+                               help="Fixes and liked Wikipedia answers in dataset format. "
+                                    "Add with: python merge_dataset.py new_conversations.txt")
+    st.caption("On Streamlit Cloud this file is cleared when the app restarts, "
+               "so download it regularly.")
 
 
 # ---------------------------------------------------------------- sidebar --
@@ -508,6 +583,15 @@ with st.sidebar:
         st.download_button("💾  Download chat", transcript, width="stretch",
                            file_name=f"shivai-chat-{datetime.now():%Y%m%d-%H%M}.md")
 
+    admin_password = get_admin_password()
+    if admin_password:
+        with st.expander("🛠️ Admin"):
+            entered = st.text_input("Admin password", type="password", key="admin-pw")
+            if entered and hmac.compare_digest(entered, admin_password):
+                render_admin_panel()
+            elif entered:
+                st.error("Wrong password.")
+
     with st.expander("ℹ️ How ShivAI works"):
         st.markdown(
             "- **Knowledge base:** finds the closest question among "
@@ -520,7 +604,9 @@ with st.sidebar:
             "- **Internet** (optional): Wikipedia for questions outside the knowledge "
             "base, Openverse and Wikimedia Commons for pictures, Open-Meteo for "
             "weather, Free Dictionary API for definitions.\n"
-            "- No AI service or API key is used.\n\n"
+            "- No AI service or API key is used.\n"
+            "- 👍/👎 ratings and suggested answers are saved, together with the "
+            "question, so the developer can improve ShivAI.\n\n"
             "_Includes data from [databricks-dolly-15k]"
             "(https://huggingface.co/datasets/databricks/databricks-dolly-15k) "
             "by Databricks, Inc., licensed under "
@@ -571,8 +657,8 @@ if not state.messages and not (prompt or files):
             state.pending = suggestion.split(" ", 1)[1]
             st.rerun()
 
-for message in state.messages:
-    render_message(message)
+for i, message in enumerate(state.messages):
+    render_message(message, index=i)
 
 if prompt or files:
     attachments, overview = add_files(files) if files else ([], "")
@@ -592,6 +678,6 @@ if prompt or files:
                 source = f"file:{files[0].name}"
 
     assistant_message = {"role": "assistant", "content": reply, "source": source,
-                         "web_images": web_images}
+                         "web_images": web_images, "question": prompt}
     state.messages.append(assistant_message)
-    render_message(assistant_message, animate=True)
+    render_message(assistant_message, animate=True, index=len(state.messages) - 1)

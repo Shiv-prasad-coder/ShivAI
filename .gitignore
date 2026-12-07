@@ -22,3 +22,6 @@ Thumbs.db
 
 # Local secrets (Streamlit)
 .streamlit/secrets.toml
+
+# User feedback (contains visitors' questions)
+feedback/
