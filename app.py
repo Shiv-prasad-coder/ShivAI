@@ -1,5 +1,7 @@
 """ShivAI chat app.  Run with:  python -m streamlit run app.py"""
 
+import html
+import re
 import time
 from datetime import datetime
 
@@ -9,6 +11,8 @@ from model.documents import DOCUMENT_EXTENSIONS, MIN_ANSWER_SCORE, Document, ext
 from model.generate import respond, retriever
 from model.images import IMAGE_EXTENSIONS, ImageInfo
 from model.skills import skill_answer
+from model import web
+from model.picture_requests import is_more_request
 
 st.set_page_config(page_title="ShivAI", page_icon="🤖", layout="centered")
 
@@ -97,6 +101,12 @@ html, body, [class*="css"], .stMarkdown, .stChatInput textarea {
 .b-unknown { background: rgba(148, 163, 184, .15); color: #CBD5E1; }
 .b-skill   { background: rgba(6, 182, 212, .15); color: #67E8F9; }
 .b-file    { background: rgba(139, 92, 246, .18); color: #C4B5FD; }
+.b-web     { background: rgba(59, 130, 246, .16); color: #93C5FD; }
+
+/* web image results */
+.img-credit { font-size: .74rem; color: #9AA3B8; margin: -6px 0 10px; line-height: 1.3; }
+.img-credit a { color: #C4B5FD; text-decoration: none; }
+[data-testid="stChatMessage"] img { border-radius: 12px; }
 
 .chip {
     display: inline-block; margin: 0 6px 6px 0; padding: 4px 10px; border-radius: 10px;
@@ -132,6 +142,10 @@ BADGES = {
     "unknown": ("b-unknown", "❓ Not in my knowledge"),
     "skill": ("b-skill", "🧮 Calculated"),
     "image": ("b-file", "🖼️ Image analysis"),
+    "wikipedia": ("b-web", "🌐 Wikipedia"),
+    "web-images": ("b-web", "🖼️ Openverse / Wikimedia Commons"),
+    "weather": ("b-web", "🌦️ Open-Meteo"),
+    "dictionary": ("b-web", "📖 Free Dictionary"),
 }
 FILE_TYPES = sorted(DOCUMENT_EXTENSIONS | IMAGE_EXTENSIONS)
 IMAGE_WORDS = ("image", "picture", "photo", "pic", "colour", "color", "screenshot")
@@ -144,6 +158,12 @@ state.setdefault("documents", {})   # name -> Document
 state.setdefault("images", {})      # name -> ImageInfo
 state.setdefault("last_kind", None)  # "image" | "document"
 state.setdefault("pending", None)    # prompt from a suggestion button
+state.setdefault("last_wiki", None)    # (title, next paragraph) for "tell me more"
+state.setdefault("last_images", None)  # (topic, count, page) for "more photos"
+state.setdefault("last_answer", None)  # "wiki" | "images": what a plain "more" continues
+
+MORE_REQUEST = (r"^(tell me more|more|show me more|show more|more please|more details|more info|"
+                r"go on|continue|explain more|elaborate|another one|next)\W*$")
 
 # ---------------------------------------------------------------- answers --
 
@@ -172,20 +192,114 @@ def answer_about_files(question):
     return None
 
 
+def picture_answer(topic, count, page=1, generate=False):
+    images = web.search_images(topic, count, page)
+    if not images:
+        if page > 1:
+            return f"That's all the pictures I could find of **{topic}**.", "web-images", []
+        return f"Sorry, I couldn't find pictures of **{topic}** right now.", "unknown", []
+
+    state.last_images = (topic, count, page)
+    state.last_answer = "images"
+
+    if generate:
+        intro = (f"I can't create new images, but here are real, openly licensed "
+                 f"pictures of **{topic}**:")
+    elif page > 1:
+        intro = f"Here are more pictures of **{topic}**:"
+    else:
+        intro = f"Here are some openly licensed pictures of **{topic}**:"
+    return intro + "\n\n_Say **more photos** for more._", "web-images", images
+
+
+def web_answer(question):
+    """Explicit internet requests. Returns (text, source, web_images) or None."""
+    q = question.strip().lower()
+
+    place = web.weather_request(question)
+    if place:
+        report = web.weather(place)
+        if report:
+            return report, "weather", []
+        return f"Sorry, I couldn't get the weather for **{place}**.", "unknown", []
+
+    word = web.define_request(question)
+    if word:
+        definition = web.define(word)
+        if definition:
+            return definition, "dictionary", []
+
+    # "more photos", or a plain "more" right after a picture answer
+    wants_more_pictures = is_more_request(q) or (
+        re.match(MORE_REQUEST, q) and state.last_answer == "images")
+    if wants_more_pictures and state.last_images:
+        topic, count, page = state.last_images
+        return picture_answer(topic, count, page + 1)
+
+    request = web.image_request(question)
+    if request:
+        return picture_answer(request.topic, request.count, generate=request.generate)
+
+    if re.match(MORE_REQUEST, q) and state.last_wiki:
+        title, start = state.last_wiki
+        text, next_start = web.wikipedia_more(title, start)
+        state.last_answer = "wiki"
+        if text:
+            state.last_wiki = (title, next_start)
+            return f"**More about {title}:**\n\n{text}", "wikipedia", []
+        return f"That's all I have about **{title}**.", "wikipedia", []
+
+    return None
+
+
+def wikipedia_answer(question):
+    article = web.wikipedia(question)
+    if not article:
+        return None
+
+    state.last_wiki = (article["title"], 2)  # the answer shows the first 2 paragraphs
+    state.last_answer = "wiki"
+    text = (f"**{article['title']}**\n\n{article['text']}\n\n"
+            f"[Read the full article on Wikipedia]({article['url']}) · "
+            "_say **tell me more** to continue_")
+    images = [{"thumb": article["image"], "page": article["url"],
+               "title": article["title"], "credit": "Wikipedia"}] if article["image"] else []
+    return text, "wikipedia", images
+
+
 def get_answer(question):
+    """Returns (text, source, web_images)."""
+    online = state.get("use_internet", True)
+
     skill = skill_answer(question)
     if skill:
-        return skill, "skill"
+        return skill, "skill", []
+
+    if online:
+        from_web = web_answer(question)
+        if from_web:
+            return from_web
 
     from_files = answer_about_files(question)
     if from_files:
-        return from_files
+        return (*from_files, [])
 
     text, source = respond(question)
-    if source == "unknown" and (state.documents or state.images):
-        text = ("I couldn't find that in your uploaded files or in my knowledge base. "
-                "Try asking with words that appear in the file.")
-    return text, source
+
+    # Knowledge base unsure or clueless: try Wikipedia
+    if source != "dataset" and online:
+        from_wikipedia = wikipedia_answer(question)
+        if from_wikipedia:
+            return from_wikipedia
+
+    if source == "unknown":
+        if state.documents or state.images:
+            text = ("I couldn't find that in your uploaded files, my knowledge base "
+                    "or Wikipedia. Try asking with words that appear in the file.")
+        elif online:
+            text = ("I couldn't find anything about that in my knowledge base or on "
+                    "Wikipedia. Try rephrasing, or ask about a specific topic.")
+    return text, source, []
 
 
 def add_files(files):
@@ -250,15 +364,38 @@ def typewriter(text):
     placeholder.markdown(text)
 
 
+def render_web_images(images, source):
+    if not images:
+        return
+
+    if source == "wikipedia":  # one article picture, shown small
+        st.image(images[0]["thumb"], width=260)
+        return
+
+    cols = st.columns(3)
+    for i, image in enumerate(images):
+        with cols[i % 3]:
+            st.image(image["thumb"], width="stretch")
+            credit = html.escape(image.get("credit") or "")
+            st.markdown(
+                f'<div class="img-credit"><a href="{html.escape(image["page"] or "#")}" '
+                f'target="_blank">{html.escape(image["title"])}</a><br>{credit}</div>',
+                unsafe_allow_html=True)
+
+
 def render_message(message, animate=False):
     avatar = "🧑" if message["role"] == "user" else "🤖"
     with st.chat_message(message["role"], avatar=avatar):
         render_attachments(message.get("attachments", []))
+        if message.get("source") == "wikipedia":
+            render_web_images(message.get("web_images"), "wikipedia")
         if message["content"]:
             if animate and state.get("typing", True):
                 typewriter(message["content"])
             else:
                 st.markdown(message["content"])
+        if message.get("source") != "wikipedia":
+            render_web_images(message.get("web_images"), message.get("source"))
         if message.get("source") and state.get("show_sources", True):
             st.markdown(badge_html(message["source"]), unsafe_allow_html=True)
 
@@ -293,6 +430,10 @@ with st.sidebar:
     m2.metric("Messages", len(state.messages))
 
     st.markdown("#### ⚙️ Settings")
+    st.toggle("Use internet", value=True, key="use_internet",
+              help="Wikipedia answers, picture search, weather and definitions. "
+                   "When on, questions the knowledge base can't answer are sent "
+                   "to these free public services.")
     st.toggle("Typing animation", value=True, key="typing")
     st.toggle("Show answer sources", value=True, key="show_sources")
 
@@ -312,7 +453,10 @@ with st.sidebar:
             "relevant sentences.\n"
             "- **Images:** size, colors, brightness and camera details. It can't "
             "recognise objects.\n"
-            "- No external AI service or API key is used.\n\n"
+            "- **Internet** (optional): Wikipedia for questions outside the knowledge "
+            "base, Openverse and Wikimedia Commons for pictures, Open-Meteo for "
+            "weather, Free Dictionary API for definitions.\n"
+            "- No AI service or API key is used.\n\n"
             "_Includes data from [databricks-dolly-15k]"
             "(https://huggingface.co/datasets/databricks/databricks-dolly-15k) "
             "by Databricks, Inc., licensed under "
@@ -340,22 +484,26 @@ if not state.messages and not (prompt or files):
 <div class="hero">
   <div class="logo">🤖</div>
   <h1>ShivAI</h1>
-  <p>Your from-scratch assistant. Ask a question or drop in a file.</p>
+  <p>Your from-scratch assistant. Ask anything, search pictures, or drop in a file.</p>
 </div>
 <div class="cards">
   <div class="card">💬<b>Chat</b><span>Programming, science, general knowledge &amp; small talk</span></div>
-  <div class="card">📄<b>Read files</b><span>Summarize and ask questions about PDF, Word, CSV &amp; text</span></div>
-  <div class="card">🖼️<b>Analyze images</b><span>Size, main colors, brightness &amp; photo details</span></div>
+  <div class="card">🌐<b>Wikipedia answers</b><span>Millions of topics, with pictures and "tell me more"</span></div>
+  <div class="card">🖼️<b>Picture search</b><span>"Show me pictures of…" with credits</span></div>
+  <div class="card">🌦️<b>Live weather</b><span>Any city in the world</span></div>
+  <div class="card">📄<b>Read files</b><span>Summarize and question PDF, Word, CSV &amp; text</span></div>
+  <div class="card">📖<b>Dictionary &amp; math</b><span>Definitions, calculations, date &amp; time</span></div>
 </div>
 """,
         unsafe_allow_html=True,
     )
 
-    suggestions = ["👋 Hi there!", "🔁 What is recursion?",
-                   "🧮 What is 128 * 46?", "😂 Tell me a joke"]
-    cols = st.columns(2)
+    suggestions = ["👋 Hi there!", "🌐 Who is APJ Abdul Kalam?",
+                   "🖼️ Show me pictures of red pandas", "🌦️ Weather in Bengaluru",
+                   "📖 Define serendipity", "🧮 What is 128 * 46?"]
+    cols = st.columns(3)
     for i, suggestion in enumerate(suggestions):
-        if cols[i % 2].button(suggestion, key=f"suggest-{i}"):
+        if cols[i % 3].button(suggestion, key=f"suggest-{i}"):
             state.pending = suggestion.split(" ", 1)[1]
             st.rerun()
 
@@ -369,15 +517,17 @@ if prompt or files:
     state.messages.append(user_message)
     render_message(user_message)
 
+    web_images = []
     with st.spinner("ShivAI is thinking…"):
         if prompt:
-            reply, source = get_answer(prompt)
+            reply, source, web_images = get_answer(prompt)
         else:
             reply = overview
             source = "image" if state.last_kind == "image" and len(files) == 1 else None
             if len(files) == 1 and state.last_kind == "document":
                 source = f"file:{files[0].name}"
 
-    assistant_message = {"role": "assistant", "content": reply, "source": source}
+    assistant_message = {"role": "assistant", "content": reply, "source": source,
+                         "web_images": web_images}
     state.messages.append(assistant_message)
     render_message(assistant_message, animate=True)
