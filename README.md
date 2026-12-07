@@ -56,7 +56,7 @@ add and verify an email at their next login.
 ## Tests
 
 ```powershell
-venv\Scripts\python -m unittest test_auth test_auth_ui   # accounts, login, sign-up, chat history
+venv\Scripts\python -m unittest test_auth test_email_codes test_auth_ui   # accounts, email codes, login, sign-up
 venv\Scripts\python test_picture_requests.py
 venv\Scripts\python test_normalize.py
 venv\Scripts\python test_code_explainer.py
