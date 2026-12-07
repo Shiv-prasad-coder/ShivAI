@@ -3,6 +3,8 @@
 Login is optional: guests can chat; logged-in users get their chats saved.
 """
 
+import re
+
 import streamlit as st
 
 from model import auth
@@ -20,8 +22,14 @@ def database():
     try:
         return get_database()
     except Exception as error:  # e.g. wrong DATABASE_URL or Postgres down
-        st.session_state.database_error = str(error)
+        st.session_state.database_error = _redact(f"{type(error).__name__}: {error}")
         return None
+
+
+def _redact(text):
+    """Hide passwords in connection strings before showing an error."""
+    text = re.sub(r"://[^@/\s]+@", "://***@", text)
+    return re.sub(r"(password[\"']?\s*[:=]\s*)[^\s,;]+", r"\1***", text, flags=re.I)[:300]
 
 
 def current_user():
@@ -101,6 +109,8 @@ def auth_dialog():
     if db is None:
         st.error("Accounts are unavailable right now (the database can't be reached). "
                  "You can keep chatting as a guest.")
+        if st.session_state.get("database_error"):
+            st.caption(f"Details: `{st.session_state.database_error}`")
         return
 
     st.caption("Log in to save your chats. You can also keep chatting as a guest.")

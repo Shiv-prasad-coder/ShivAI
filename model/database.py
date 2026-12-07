@@ -110,7 +110,8 @@ class Database:
                     row_id = cursor.fetchone()[0]
                 else:
                     cursor.execute(self._sql(sql), params)
-                    row_id = cursor.lastrowid
+                    # Postgres cursors (pg8000) have no lastrowid
+                    row_id = getattr(cursor, "lastrowid", None)
                 self._connection.commit()
                 return row_id
             except Exception:

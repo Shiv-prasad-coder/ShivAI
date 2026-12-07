@@ -378,6 +378,106 @@ class ChatHistoryTests(unittest.TestCase):
         self.assertEqual(len(self.db.query("SELECT id FROM users")), 2)
 
 
+class _PostgresLikeCursor:
+    """Behaves like a pg8000 cursor: %s placeholders, RETURNING, no lastrowid."""
+
+    def __init__(self, cursor):
+        self._cursor = cursor
+
+    def execute(self, sql, params=()):
+        if "?" in sql:
+            raise AssertionError(f"SQLite-style placeholder sent to Postgres: {sql}")
+        self._cursor.execute(sql.replace("%s", "?"), params)
+
+    @property
+    def description(self):
+        return self._cursor.description
+
+    def fetchone(self):
+        return self._cursor.fetchone()
+
+    def fetchall(self):
+        return self._cursor.fetchall()
+
+    def close(self):
+        self._cursor.close()
+
+
+class _PostgresLikeConnection:
+    def __init__(self):
+        self._connection = __import__("sqlite3").connect(":memory:", check_same_thread=False)
+        self._connection.execute("PRAGMA foreign_keys = ON")
+
+    def cursor(self):
+        connection = self._connection
+
+        class Cursor(_PostgresLikeCursor):
+            def execute(self, sql, params=()):
+                # SQLite needs this spelling for an auto-increment id
+                sql = sql.replace("SERIAL PRIMARY KEY", "INTEGER PRIMARY KEY AUTOINCREMENT")
+                super().execute(sql, params)
+
+        return Cursor(connection.cursor())
+
+    def commit(self):
+        self._connection.commit()
+
+    def rollback(self):
+        self._connection.rollback()
+
+    def close(self):
+        self._connection.close()
+
+
+def postgres_like_db():
+    """A Database that takes the Postgres code path (without a Postgres server)."""
+    original = Database._connect_postgres
+    Database._connect_postgres = staticmethod(lambda url: _PostgresLikeConnection())
+    try:
+        return Database(url="postgresql://user:secret@example.invalid/db")
+    finally:
+        Database._connect_postgres = original
+
+
+class PostgresCodePathTests(unittest.TestCase):
+    """Run the main flows through the Postgres code path."""
+
+    def setUp(self):
+        self.db = postgres_like_db()
+        self.assertEqual(self.db.kind, "postgres")
+
+    def test_sign_up_and_log_in(self):
+        user = sign_up(self.db, "shiv", GOOD_PASSWORD, email="shiv@example.com")
+        self.assertIsInstance(user.id, int)
+        self.assertEqual(log_in(self.db, "shiv@example.com", GOOD_PASSWORD).id, user.id)
+        with self.assertRaisesRegex(AuthError, "already taken"):
+            sign_up(self.db, "SHIV", GOOD_PASSWORD)
+
+    def test_lockout(self):
+        sign_up(self.db, "shiv", GOOD_PASSWORD)
+        for _ in range(auth.MAX_FAILED_ATTEMPTS):
+            with self.assertRaises(AuthError):
+                log_in(self.db, "shiv", "Wrong12345")
+        with self.assertRaisesRegex(AuthError, "Try again"):
+            log_in(self.db, "shiv", GOOD_PASSWORD)
+
+    def test_chat_history(self):
+        alice = sign_up(self.db, "alice", GOOD_PASSWORD)
+        bob = sign_up(self.db, "bob", GOOD_PASSWORD)
+        chat = self.db.create_conversation(alice.id, "hello")
+        self.db.add_message(alice.id, chat, "user", "hi", extra={"question": "hi"})
+        self.assertEqual(self.db.load_messages(alice.id, chat)[0]["question"], "hi")
+        self.assertEqual([c["title"] for c in self.db.list_conversations(alice.id)], ["hello"])
+        self.assertEqual(self.db.load_messages(bob.id, chat), [])
+        self.assertTrue(self.db.delete_conversation(alice.id, chat))
+
+    def test_change_password_and_delete_account(self):
+        user = sign_up(self.db, "shiv", GOOD_PASSWORD)
+        change_password(self.db, user.id, GOOD_PASSWORD, "Moonlight77", "Moonlight77")
+        delete_account(self.db, user.id, "Moonlight77")
+        self.assertEqual(self.db.query("SELECT id FROM users"), [])
+
+
 class PostgresCompatibilityTests(unittest.TestCase):
     def test_placeholders_are_translated_for_postgres(self):
         db = Database.__new__(Database)
