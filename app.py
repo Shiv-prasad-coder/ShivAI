@@ -17,6 +17,7 @@ from model import web
 from model.picture_requests import is_more_request
 from model.context import answer_from_article, remember_from_question, resolve
 from model import feedback, speech
+from model.normalize import normalize
 
 st.set_page_config(page_title="ShivAI", page_icon="🤖", layout="centered")
 
@@ -301,6 +302,9 @@ def follow_up_from_article():
 def get_answer(question):
     """Returns (text, source, web_images)."""
     online = state.get("use_internet", True)
+
+    # Chat-speak to plain English: "how r u" -> "how are you", "hik" -> "hi"
+    question = normalize(question)
 
     skill = skill_answer(question)
     if skill:
