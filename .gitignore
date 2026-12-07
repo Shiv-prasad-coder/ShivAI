@@ -25,3 +25,6 @@ Thumbs.db
 
 # User feedback (contains visitors' questions)
 feedback/
+
+# Speech model (downloaded automatically on first voice use)
+models/

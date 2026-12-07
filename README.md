@@ -6,6 +6,10 @@ A chatbot built from scratch, without any external AI service or API key.
 - **Skills:** arithmetic and the current date/time.
 - **Files:** reads PDF, Word, text, code and CSV files, then summarizes them and answers questions with the most relevant sentences.
 - **Images:** reports size, main colors, brightness and camera details.
+- **Internet (optional, no keys):** Wikipedia answers, picture search (Openverse / Wikimedia Commons), weather (Open-Meteo), definitions (Free Dictionary API).
+- **Conversation memory:** follow-ups such as "when was he born?" are answered from the current topic's Wikipedia article.
+- **Feedback:** 👍/👎 on every answer, with suggested corrections. Set `admin_password` in Streamlit secrets to see them and export new knowledge (`python -m model.feedback --export` locally).
+- **Voice:** speak questions (offline speech recognition with [Vosk](https://alphacephei.com/vosk/); the ~40 MB model downloads on first use) and have answers read aloud by the browser.
 - **Neural model:** a small GPT-style Transformer trained from scratch in PyTorch (`model/`). It is experimental; the chat app does not depend on it.
 
 ## Run locally

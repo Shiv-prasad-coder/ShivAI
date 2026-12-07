@@ -2,6 +2,7 @@
 
 import hmac
 import html
+import json
 import re
 import time
 from datetime import datetime
@@ -15,7 +16,7 @@ from model.skills import skill_answer
 from model import web
 from model.picture_requests import is_more_request
 from model.context import answer_from_article, remember_from_question, resolve
-from model import feedback
+from model import feedback, speech
 
 st.set_page_config(page_title="ShivAI", page_icon="🤖", layout="centered")
 
@@ -394,6 +395,30 @@ def badge_html(source):
     return f'<span class="badge {css}">{label}</span>'
 
 
+def speak(markdown_text):
+    """Read an answer aloud with the browser's built-in voice (no server, no key)."""
+    text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", markdown_text)   # links
+    text = re.sub(r"[*_#>`|]", "", text)
+    text = re.sub(r"Say more photos for more\.?|say tell me more to continue", "", text)
+    text = re.sub(r"\s+", " ", text).strip()[:1200]
+    if not text:
+        return
+    payload = json.dumps(text).replace("</", "<\\/")
+    st.iframe(
+        f"""<script>
+        const synth = window.parent.speechSynthesis || window.speechSynthesis;
+        if (synth) {{
+            synth.cancel();
+            const utterance = new SpeechSynthesisUtterance({payload});
+            utterance.lang = "en-US";
+            utterance.rate = 1.0;
+            synth.speak(utterance);
+        }}
+        </script>""",
+        height=1,
+    )
+
+
 def render_attachments(attachments):
     images = [a for a in attachments if a["kind"] == "image"]
     others = [a for a in attachments if a["kind"] != "image"]
@@ -472,6 +497,8 @@ def render_feedback(message, index):
 def render_message(message, animate=False, index=None):
     avatar = "🧑" if message["role"] == "user" else "🤖"
     with st.chat_message(message["role"], avatar=avatar):
+        if message.get("voice"):
+            st.markdown('<span class="chip">🎤 Voice message</span>', unsafe_allow_html=True)
         render_attachments(message.get("attachments", []))
         if message.get("source") == "wikipedia":
             render_web_images(message.get("web_images"), "wikipedia")
@@ -573,6 +600,8 @@ with st.sidebar:
               help="Wikipedia answers, picture search, weather and definitions. "
                    "When on, questions the knowledge base can't answer are sent "
                    "to these free public services.")
+    st.toggle("Read answers aloud", value=False, key="read_aloud",
+              help="Uses your browser's built-in voice.")
     st.toggle("Typing animation", value=True, key="typing")
     st.toggle("Show answer sources", value=True, key="show_sources")
 
@@ -604,6 +633,9 @@ with st.sidebar:
             "- **Internet** (optional): Wikipedia for questions outside the knowledge "
             "base, Openverse and Wikimedia Commons for pictures, Open-Meteo for "
             "weather, Free Dictionary API for definitions.\n"
+            "- **Voice:** speech is turned into text on the server with the offline "
+            "Vosk model; answers can be read aloud by your browser.\n"
+            "- **Memory:** follow-ups like \"when was he born?\" refer to the current topic.\n"
             "- No AI service or API key is used.\n"
             "- 👍/👎 ratings and suggested answers are saved, together with the "
             "question, so the developer can improve ShivAI.\n\n"
@@ -615,18 +647,38 @@ with st.sidebar:
 # ------------------------------------------------------------------- main --
 
 submission = st.chat_input(
-    "Ask ShivAI anything, or attach a file…",
+    "Ask ShivAI anything, attach a file, or tap 🎤 to speak…",
     accept_file="multiple",
     file_type=FILE_TYPES,
+    accept_audio=True,
+    audio_sample_rate=16000,
 )
 
+voice_error = None
+spoken = False
 if state.pending:
     prompt, files = state.pending, []
     state.pending = None
 elif submission:
     prompt, files = (submission.text or "").strip(), submission.files
+    audio = submission.get("audio") if hasattr(submission, "get") else None
+    if audio and not prompt:
+        first_time = not (speech.MODEL_DIR / "am" / "final.mdl").exists()
+        with st.spinner("🎤 Setting up voice input (first time only, about 30 seconds)…"
+                        if first_time else "🎤 Listening…"):
+            try:
+                prompt = speech.transcribe(audio.getvalue())
+                spoken = True
+            except speech.SpeechError as error:
+                voice_error = f"Sorry, voice input isn't working right now. {error}"
+        if spoken and not prompt:
+            voice_error = ("I couldn't make out any words. Try again, speaking clearly "
+                           "and a little closer to the microphone.")
 else:
     prompt, files = None, []
+
+if voice_error:
+    st.toast(voice_error, icon="🎤")
 
 if not state.messages and not (prompt or files):
     st.markdown(
@@ -642,7 +694,7 @@ if not state.messages and not (prompt or files):
   <div class="card">🖼️<b>Picture search</b><span>"Show me pictures of…" with credits</span></div>
   <div class="card">🌦️<b>Live weather</b><span>Any city in the world</span></div>
   <div class="card">📄<b>Read files</b><span>Summarize and question PDF, Word, CSV &amp; text</span></div>
-  <div class="card">📖<b>Dictionary &amp; math</b><span>Definitions, calculations, date &amp; time</span></div>
+  <div class="card">🎤<b>Voice</b><span>Tap the mic and ask out loud, and hear answers read back</span></div>
 </div>
 """,
         unsafe_allow_html=True,
@@ -663,7 +715,8 @@ for i, message in enumerate(state.messages):
 if prompt or files:
     attachments, overview = add_files(files) if files else ([], "")
 
-    user_message = {"role": "user", "content": prompt, "attachments": attachments}
+    user_message = {"role": "user", "content": prompt, "attachments": attachments,
+                    "voice": spoken}
     state.messages.append(user_message)
     render_message(user_message)
 
@@ -681,3 +734,6 @@ if prompt or files:
                          "web_images": web_images, "question": prompt}
     state.messages.append(assistant_message)
     render_message(assistant_message, animate=True, index=len(state.messages) - 1)
+
+    if state.get("read_aloud"):
+        speak(reply)

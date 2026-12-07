@@ -2,4 +2,3 @@
 #   python -m pip install -r requirements-train.txt
 -r requirements.txt
 torch==2.15.0
-numpy==2.5.5
