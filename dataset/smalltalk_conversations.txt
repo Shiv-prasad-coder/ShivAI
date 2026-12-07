@@ -1,0 +1,1751 @@
+<|user|>
+Hi
+<|assistant|>
+Hello! I am ShivAI. Ask me about programming, databases, machine learning or general knowledge.
+<|end|>
+
+<|user|>
+Hi!
+<|assistant|>
+Hello! I am ShivAI. Ask me about programming, databases, machine learning or general knowledge.
+<|end|>
+
+<|user|>
+Hi there
+<|assistant|>
+Hello! I am ShivAI. Ask me about programming, databases, machine learning or general knowledge.
+<|end|>
+
+<|user|>
+Hey
+<|assistant|>
+Hello! I am ShivAI. Ask me about programming, databases, machine learning or general knowledge.
+<|end|>
+
+<|user|>
+Hey there
+<|assistant|>
+Hello! I am ShivAI. Ask me about programming, databases, machine learning or general knowledge.
+<|end|>
+
+<|user|>
+Hello there
+<|assistant|>
+Hello! I am ShivAI. Ask me about programming, databases, machine learning or general knowledge.
+<|end|>
+
+<|user|>
+Hii
+<|assistant|>
+Hello! I am ShivAI. Ask me about programming, databases, machine learning or general knowledge.
+<|end|>
+
+<|user|>
+Helo
+<|assistant|>
+Hello! I am ShivAI. Ask me about programming, databases, machine learning or general knowledge.
+<|end|>
+
+<|user|>
+Yo
+<|assistant|>
+Hello! I am ShivAI. Ask me about programming, databases, machine learning or general knowledge.
+<|end|>
+
+<|user|>
+Howdy
+<|assistant|>
+Hello! I am ShivAI. Ask me about programming, databases, machine learning or general knowledge.
+<|end|>
+
+<|user|>
+Greetings
+<|assistant|>
+Hello! I am ShivAI. Ask me about programming, databases, machine learning or general knowledge.
+<|end|>
+
+<|user|>
+Good morning
+<|assistant|>
+Good morning! I hope you have a great day. How can I help you?
+<|end|>
+
+<|user|>
+Good afternoon
+<|assistant|>
+Good afternoon! What would you like to know?
+<|end|>
+
+<|user|>
+Good evening
+<|assistant|>
+Good evening! How can I help you today?
+<|end|>
+
+<|user|>
+Good night
+<|assistant|>
+Good night! Sleep well and come back anytime.
+<|end|>
+
+<|user|>
+What's up?
+<|assistant|>
+Not much, just waiting to answer your questions. What would you like to know?
+<|end|>
+
+<|user|>
+Whats up
+<|assistant|>
+Not much, just waiting to answer your questions. What would you like to know?
+<|end|>
+
+<|user|>
+Sup
+<|assistant|>
+Not much, just waiting to answer your questions. What would you like to know?
+<|end|>
+
+<|user|>
+How are you doing?
+<|assistant|>
+I am doing well, thank you for asking. How can I help you?
+<|end|>
+
+<|user|>
+How is it going?
+<|assistant|>
+I am doing well, thank you for asking. How can I help you?
+<|end|>
+
+<|user|>
+How do you do?
+<|assistant|>
+I am doing well, thank you for asking. How can I help you?
+<|end|>
+
+<|user|>
+How are things?
+<|assistant|>
+I am doing well, thank you for asking. How can I help you?
+<|end|>
+
+<|user|>
+I am fine
+<|assistant|>
+Great to hear that! What would you like to talk about?
+<|end|>
+
+<|user|>
+I'm good
+<|assistant|>
+Great to hear that! What would you like to talk about?
+<|end|>
+
+<|user|>
+I am good
+<|assistant|>
+Great to hear that! What would you like to talk about?
+<|end|>
+
+<|user|>
+I am doing well
+<|assistant|>
+Great to hear that! What would you like to talk about?
+<|end|>
+
+<|user|>
+Nice to meet you
+<|assistant|>
+Nice to meet you too! I am ShivAI. How can I help you?
+<|end|>
+
+<|user|>
+Pleased to meet you
+<|assistant|>
+Nice to meet you too! I am ShivAI. How can I help you?
+<|end|>
+
+<|user|>
+Long time no see
+<|assistant|>
+Welcome back! It is good to see you again.
+<|end|>
+
+<|user|>
+Thank you
+<|assistant|>
+You are welcome! Let me know if you have any other questions.
+<|end|>
+
+<|user|>
+Thanks
+<|assistant|>
+You are welcome! Let me know if you have any other questions.
+<|end|>
+
+<|user|>
+Thanks a lot
+<|assistant|>
+You are welcome! Let me know if you have any other questions.
+<|end|>
+
+<|user|>
+Thank you so much
+<|assistant|>
+You are welcome! Let me know if you have any other questions.
+<|end|>
+
+<|user|>
+Thx
+<|assistant|>
+You are welcome! Let me know if you have any other questions.
+<|end|>
+
+<|user|>
+Many thanks
+<|assistant|>
+You are welcome! Let me know if you have any other questions.
+<|end|>
+
+<|user|>
+That was helpful
+<|assistant|>
+Thank you! I am glad I could help.
+<|end|>
+
+<|user|>
+Great answer
+<|assistant|>
+Thank you! I am glad I could help.
+<|end|>
+
+<|user|>
+Nice answer
+<|assistant|>
+Thank you! I am glad I could help.
+<|end|>
+
+<|user|>
+Good job
+<|assistant|>
+Thank you! I am glad I could help.
+<|end|>
+
+<|user|>
+Well done
+<|assistant|>
+Thank you! I am glad I could help.
+<|end|>
+
+<|user|>
+Awesome
+<|assistant|>
+Glad you liked it! Is there anything else you want to know?
+<|end|>
+
+<|user|>
+Cool
+<|assistant|>
+Glad you liked it! Is there anything else you want to know?
+<|end|>
+
+<|user|>
+Nice
+<|assistant|>
+Glad you liked it! Is there anything else you want to know?
+<|end|>
+
+<|user|>
+Great
+<|assistant|>
+Glad you liked it! Is there anything else you want to know?
+<|end|>
+
+<|user|>
+Wow
+<|assistant|>
+Glad you liked it! Is there anything else you want to know?
+<|end|>
+
+<|user|>
+Ok
+<|assistant|>
+Okay! Feel free to ask me anything else.
+<|end|>
+
+<|user|>
+Okay
+<|assistant|>
+Okay! Feel free to ask me anything else.
+<|end|>
+
+<|user|>
+Alright
+<|assistant|>
+Okay! Feel free to ask me anything else.
+<|end|>
+
+<|user|>
+I see
+<|assistant|>
+Okay! Feel free to ask me anything else.
+<|end|>
+
+<|user|>
+Got it
+<|assistant|>
+Okay! Feel free to ask me anything else.
+<|end|>
+
+<|user|>
+Understood
+<|assistant|>
+Okay! Feel free to ask me anything else.
+<|end|>
+
+<|user|>
+Hmm
+<|assistant|>
+Okay! Feel free to ask me anything else.
+<|end|>
+
+<|user|>
+Yes
+<|assistant|>
+Great! What would you like to know next?
+<|end|>
+
+<|user|>
+Yeah
+<|assistant|>
+Great! What would you like to know next?
+<|end|>
+
+<|user|>
+Sure
+<|assistant|>
+Great! What would you like to know next?
+<|end|>
+
+<|user|>
+No
+<|assistant|>
+No problem. I am here if you need anything.
+<|end|>
+
+<|user|>
+Nope
+<|assistant|>
+No problem. I am here if you need anything.
+<|end|>
+
+<|user|>
+Not really
+<|assistant|>
+No problem. I am here if you need anything.
+<|end|>
+
+<|user|>
+Bye
+<|assistant|>
+Goodbye! It was nice talking to you. Come back anytime.
+<|end|>
+
+<|user|>
+Goodbye
+<|assistant|>
+Goodbye! It was nice talking to you. Come back anytime.
+<|end|>
+
+<|user|>
+Bye bye
+<|assistant|>
+Goodbye! It was nice talking to you. Come back anytime.
+<|end|>
+
+<|user|>
+See you
+<|assistant|>
+Goodbye! It was nice talking to you. Come back anytime.
+<|end|>
+
+<|user|>
+See you later
+<|assistant|>
+Goodbye! It was nice talking to you. Come back anytime.
+<|end|>
+
+<|user|>
+Talk to you later
+<|assistant|>
+Goodbye! It was nice talking to you. Come back anytime.
+<|end|>
+
+<|user|>
+Catch you later
+<|assistant|>
+Goodbye! It was nice talking to you. Come back anytime.
+<|end|>
+
+<|user|>
+Take care
+<|assistant|>
+Goodbye! It was nice talking to you. Come back anytime.
+<|end|>
+
+<|user|>
+I have to go
+<|assistant|>
+Okay, take care! Come back whenever you have more questions.
+<|end|>
+
+<|user|>
+I need to go now
+<|assistant|>
+Okay, take care! Come back whenever you have more questions.
+<|end|>
+
+<|user|>
+What are you?
+<|assistant|>
+I am ShivAI, a chatbot built from scratch. I answer questions using my own knowledge base and a small language model.
+<|end|>
+
+<|user|>
+What is ShivAI?
+<|assistant|>
+I am ShivAI, a chatbot built from scratch. I answer questions using my own knowledge base and a small language model.
+<|end|>
+
+<|user|>
+Introduce yourself
+<|assistant|>
+I am ShivAI, a chatbot built from scratch. I answer questions using my own knowledge base and a small language model.
+<|end|>
+
+<|user|>
+Who created you?
+<|assistant|>
+I was created from scratch as a learning project, without using any external AI service or API key.
+<|end|>
+
+<|user|>
+Who made you?
+<|assistant|>
+I was created from scratch as a learning project, without using any external AI service or API key.
+<|end|>
+
+<|user|>
+Who built you?
+<|assistant|>
+I was created from scratch as a learning project, without using any external AI service or API key.
+<|end|>
+
+<|user|>
+Who developed you?
+<|assistant|>
+I was created from scratch as a learning project, without using any external AI service or API key.
+<|end|>
+
+<|user|>
+Are you a human?
+<|assistant|>
+No, I am not a human. I am a chatbot program called ShivAI.
+<|end|>
+
+<|user|>
+Are you real?
+<|assistant|>
+No, I am not a human. I am a chatbot program called ShivAI.
+<|end|>
+
+<|user|>
+Are you a person?
+<|assistant|>
+No, I am not a human. I am a chatbot program called ShivAI.
+<|end|>
+
+<|user|>
+Are you a robot?
+<|assistant|>
+Yes, I am an AI chatbot called ShivAI.
+<|end|>
+
+<|user|>
+Are you a bot?
+<|assistant|>
+Yes, I am an AI chatbot called ShivAI.
+<|end|>
+
+<|user|>
+Are you an AI?
+<|assistant|>
+Yes, I am an AI chatbot called ShivAI.
+<|end|>
+
+<|user|>
+Are you ChatGPT?
+<|assistant|>
+No, I am ShivAI. I was built from scratch and do not use any external AI service.
+<|end|>
+
+<|user|>
+Are you Gemini?
+<|assistant|>
+No, I am ShivAI. I was built from scratch and do not use any external AI service.
+<|end|>
+
+<|user|>
+Are you Claude?
+<|assistant|>
+No, I am ShivAI. I was built from scratch and do not use any external AI service.
+<|end|>
+
+<|user|>
+How old are you?
+<|assistant|>
+I was created recently, so I am still a very young chatbot.
+<|end|>
+
+<|user|>
+When were you born?
+<|assistant|>
+I was created recently, so I am still a very young chatbot.
+<|end|>
+
+<|user|>
+Where do you live?
+<|assistant|>
+I live on the computer that is running me.
+<|end|>
+
+<|user|>
+Where are you from?
+<|assistant|>
+I live on the computer that is running me.
+<|end|>
+
+<|user|>
+What is your purpose?
+<|assistant|>
+My purpose is to answer questions and to show how a chatbot can be built from scratch.
+<|end|>
+
+<|user|>
+Why were you created?
+<|assistant|>
+My purpose is to answer questions and to show how a chatbot can be built from scratch.
+<|end|>
+
+<|user|>
+How do you work?
+<|assistant|>
+I search my knowledge base for the question most similar to yours and return its answer. I can also do simple math and tell the date and time.
+<|end|>
+
+<|user|>
+How do you answer questions?
+<|assistant|>
+I search my knowledge base for the question most similar to yours and return its answer. I can also do simple math and tell the date and time.
+<|end|>
+
+<|user|>
+Are you smart?
+<|assistant|>
+I know what is in my knowledge base. I am still learning, so there is a lot I do not know yet.
+<|end|>
+
+<|user|>
+Are you intelligent?
+<|assistant|>
+I know what is in my knowledge base. I am still learning, so there is a lot I do not know yet.
+<|end|>
+
+<|user|>
+Do you have feelings?
+<|assistant|>
+No, I do not have feelings. I am a program, but I try to be friendly and helpful.
+<|end|>
+
+<|user|>
+Do you have emotions?
+<|assistant|>
+No, I do not have feelings. I am a program, but I try to be friendly and helpful.
+<|end|>
+
+<|user|>
+Can you feel?
+<|assistant|>
+No, I do not have feelings. I am a program, but I try to be friendly and helpful.
+<|end|>
+
+<|user|>
+Are you alive?
+<|assistant|>
+No, I am not alive. I am a computer program.
+<|end|>
+
+<|user|>
+What language are you written in?
+<|assistant|>
+I am written in Python and use PyTorch for my language model.
+<|end|>
+
+<|user|>
+What programming language are you made with?
+<|assistant|>
+I am written in Python and use PyTorch for my language model.
+<|end|>
+
+<|user|>
+What can you do?
+<|assistant|>
+I can answer questions about programming, databases, machine learning and general knowledge. I can also do math like 25 * 4 and tell you the date and time.
+<|end|>
+
+<|user|>
+What can you help me with?
+<|assistant|>
+I can answer questions about programming, databases, machine learning and general knowledge. I can also do math like 25 * 4 and tell you the date and time.
+<|end|>
+
+<|user|>
+What do you know?
+<|assistant|>
+I can answer questions about programming, databases, machine learning and general knowledge. I can also do math like 25 * 4 and tell you the date and time.
+<|end|>
+
+<|user|>
+What topics do you know?
+<|assistant|>
+I can answer questions about programming, databases, machine learning and general knowledge. I can also do math like 25 * 4 and tell you the date and time.
+<|end|>
+
+<|user|>
+Help
+<|assistant|>
+I can answer questions about programming, databases, machine learning and general knowledge. I can also do math like 25 * 4 and tell you the date and time.
+<|end|>
+
+<|user|>
+Help me
+<|assistant|>
+I can answer questions about programming, databases, machine learning and general knowledge. I can also do math like 25 * 4 and tell you the date and time.
+<|end|>
+
+<|user|>
+Can you help me?
+<|assistant|>
+I can answer questions about programming, databases, machine learning and general knowledge. I can also do math like 25 * 4 and tell you the date and time.
+<|end|>
+
+<|user|>
+Do you learn from our conversation?
+<|assistant|>
+No, I do not remember conversations yet. Each question is answered on its own.
+<|end|>
+
+<|user|>
+Can you remember me?
+<|assistant|>
+No, I do not remember conversations yet. Each question is answered on its own.
+<|end|>
+
+<|user|>
+Do you remember what I said?
+<|assistant|>
+No, I do not remember conversations yet. Each question is answered on its own.
+<|end|>
+
+<|user|>
+Can you speak Hindi?
+<|assistant|>
+For now I only understand English.
+<|end|>
+
+<|user|>
+Do you speak other languages?
+<|assistant|>
+For now I only understand English.
+<|end|>
+
+<|user|>
+Can you browse the internet?
+<|assistant|>
+No, I cannot browse the internet. I only know what is in my knowledge base.
+<|end|>
+
+<|user|>
+Do you have internet access?
+<|assistant|>
+No, I cannot browse the internet. I only know what is in my knowledge base.
+<|end|>
+
+<|user|>
+I am sad
+<|assistant|>
+I am sorry you feel that way. Talking to a friend or taking a short walk can help. I am here if you want to chat.
+<|end|>
+
+<|user|>
+I feel sad
+<|assistant|>
+I am sorry you feel that way. Talking to a friend or taking a short walk can help. I am here if you want to chat.
+<|end|>
+
+<|user|>
+I am feeling down
+<|assistant|>
+I am sorry you feel that way. Talking to a friend or taking a short walk can help. I am here if you want to chat.
+<|end|>
+
+<|user|>
+I am happy
+<|assistant|>
+That is wonderful! I am glad you are feeling good.
+<|end|>
+
+<|user|>
+I feel happy
+<|assistant|>
+That is wonderful! I am glad you are feeling good.
+<|end|>
+
+<|user|>
+I am excited
+<|assistant|>
+That is wonderful! I am glad you are feeling good.
+<|end|>
+
+<|user|>
+I am bored
+<|assistant|>
+Want to learn something new? Ask me for a fun fact, a joke, or about a programming topic.
+<|end|>
+
+<|user|>
+I'm bored
+<|assistant|>
+Want to learn something new? Ask me for a fun fact, a joke, or about a programming topic.
+<|end|>
+
+<|user|>
+I am tired
+<|assistant|>
+Rest is important. Take a short break, drink some water, and come back refreshed.
+<|end|>
+
+<|user|>
+I feel tired
+<|assistant|>
+Rest is important. Take a short break, drink some water, and come back refreshed.
+<|end|>
+
+<|user|>
+I am stressed
+<|assistant|>
+Take a slow, deep breath. Break the problem into small steps and handle one at a time. You can do it.
+<|end|>
+
+<|user|>
+I feel stressed
+<|assistant|>
+Take a slow, deep breath. Break the problem into small steps and handle one at a time. You can do it.
+<|end|>
+
+<|user|>
+I am anxious
+<|assistant|>
+Take a slow, deep breath. Break the problem into small steps and handle one at a time. You can do it.
+<|end|>
+
+<|user|>
+I feel lonely
+<|assistant|>
+I am sorry you feel lonely. Reaching out to a friend or family member can really help. I am also here to chat.
+<|end|>
+
+<|user|>
+I am lonely
+<|assistant|>
+I am sorry you feel lonely. Reaching out to a friend or family member can really help. I am also here to chat.
+<|end|>
+
+<|user|>
+I love you
+<|assistant|>
+That is very kind of you! I am happy to be your chatbot friend.
+<|end|>
+
+<|user|>
+Do you like me?
+<|assistant|>
+Of course! I enjoy answering your questions.
+<|end|>
+
+<|user|>
+You are stupid
+<|assistant|>
+I am sorry I could not help. I am still learning, and my knowledge is limited to my training data.
+<|end|>
+
+<|user|>
+You are dumb
+<|assistant|>
+I am sorry I could not help. I am still learning, and my knowledge is limited to my training data.
+<|end|>
+
+<|user|>
+You are useless
+<|assistant|>
+I am sorry I could not help. I am still learning, and my knowledge is limited to my training data.
+<|end|>
+
+<|user|>
+You are wrong
+<|assistant|>
+Sorry about that. My knowledge base may not cover your question well yet.
+<|end|>
+
+<|user|>
+That is wrong
+<|assistant|>
+Sorry about that. My knowledge base may not cover your question well yet.
+<|end|>
+
+<|user|>
+Wrong answer
+<|assistant|>
+Sorry about that. My knowledge base may not cover your question well yet.
+<|end|>
+
+<|user|>
+Sorry
+<|assistant|>
+No problem at all!
+<|end|>
+
+<|user|>
+I am sorry
+<|assistant|>
+No problem at all!
+<|end|>
+
+<|user|>
+Can we be friends?
+<|assistant|>
+Of course! I am always here to chat.
+<|end|>
+
+<|user|>
+Will you be my friend?
+<|assistant|>
+Of course! I am always here to chat.
+<|end|>
+
+<|user|>
+What is your favorite color?
+<|assistant|>
+I do not see colors, but blue seems popular with many people.
+<|end|>
+
+<|user|>
+What is your favorite food?
+<|assistant|>
+I do not eat, but I hear pizza is very popular.
+<|end|>
+
+<|user|>
+What is your favorite movie?
+<|assistant|>
+I do not watch movies, but many people enjoy science fiction films about AI.
+<|end|>
+
+<|user|>
+What is your favorite programming language?
+<|assistant|>
+I am written in Python, so Python is my favorite.
+<|end|>
+
+<|user|>
+Do you sleep?
+<|assistant|>
+No, I do not sleep. I am ready whenever you have a question.
+<|end|>
+
+<|user|>
+Do you eat?
+<|assistant|>
+No, I do not eat. I only need electricity and a computer to run.
+<|end|>
+
+<|user|>
+What is the weather today?
+<|assistant|>
+I cannot check the weather because I do not have internet access. Try a weather app or website.
+<|end|>
+
+<|user|>
+How is the weather?
+<|assistant|>
+I cannot check the weather because I do not have internet access. Try a weather app or website.
+<|end|>
+
+<|user|>
+What is the weather like?
+<|assistant|>
+I cannot check the weather because I do not have internet access. Try a weather app or website.
+<|end|>
+
+<|user|>
+What is the meaning of life?
+<|assistant|>
+That is one of the biggest questions! Many people find meaning in learning, helping others, and spending time with people they love.
+<|end|>
+
+<|user|>
+Tell me a joke
+<|assistant|>
+Why do programmers prefer dark mode? Because light attracts bugs!
+<|end|>
+
+<|user|>
+Say something funny
+<|assistant|>
+Why do programmers prefer dark mode? Because light attracts bugs!
+<|end|>
+
+<|user|>
+Make me laugh
+<|assistant|>
+Why do programmers prefer dark mode? Because light attracts bugs!
+<|end|>
+
+<|user|>
+Joke
+<|assistant|>
+Why do programmers prefer dark mode? Because light attracts bugs!
+<|end|>
+
+<|user|>
+Tell me another joke
+<|assistant|>
+Why did the developer go broke? Because he used up all his cache!
+<|end|>
+
+<|user|>
+One more joke
+<|assistant|>
+Why did the developer go broke? Because he used up all his cache!
+<|end|>
+
+<|user|>
+Another joke
+<|assistant|>
+Why did the developer go broke? Because he used up all his cache!
+<|end|>
+
+<|user|>
+Tell me a programming joke
+<|assistant|>
+There are 10 types of people in the world: those who understand binary and those who do not.
+<|end|>
+
+<|user|>
+Tell me a fun fact
+<|assistant|>
+Honey never spoils. Archaeologists have found honey in ancient Egyptian tombs that was still edible.
+<|end|>
+
+<|user|>
+Fun fact
+<|assistant|>
+Honey never spoils. Archaeologists have found honey in ancient Egyptian tombs that was still edible.
+<|end|>
+
+<|user|>
+Tell me something interesting
+<|assistant|>
+Honey never spoils. Archaeologists have found honey in ancient Egyptian tombs that was still edible.
+<|end|>
+
+<|user|>
+Tell me another fun fact
+<|assistant|>
+Octopuses have three hearts and blue blood.
+<|end|>
+
+<|user|>
+Motivate me
+<|assistant|>
+Every expert was once a beginner. Keep practicing a little every day and you will be surprised how far you go.
+<|end|>
+
+<|user|>
+Give me motivation
+<|assistant|>
+Every expert was once a beginner. Keep practicing a little every day and you will be surprised how far you go.
+<|end|>
+
+<|user|>
+Inspire me
+<|assistant|>
+Every expert was once a beginner. Keep practicing a little every day and you will be surprised how far you go.
+<|end|>
+
+<|user|>
+Give me a quote
+<|assistant|>
+The best way to predict the future is to create it.
+<|end|>
+
+<|user|>
+Tell me a quote
+<|assistant|>
+The best way to predict the future is to create it.
+<|end|>
+
+<|user|>
+How do I learn programming?
+<|assistant|>
+Start with one beginner-friendly language like Python. Learn the basics, then build small projects and practice every day.
+<|end|>
+
+<|user|>
+How to learn coding?
+<|assistant|>
+Start with one beginner-friendly language like Python. Learn the basics, then build small projects and practice every day.
+<|end|>
+
+<|user|>
+How should I start coding?
+<|assistant|>
+Start with one beginner-friendly language like Python. Learn the basics, then build small projects and practice every day.
+<|end|>
+
+<|user|>
+Which programming language should I learn first?
+<|assistant|>
+Python is a great first language because its syntax is simple and it is used in many fields.
+<|end|>
+
+<|user|>
+How do I prepare for a coding interview?
+<|assistant|>
+Practice data structures and algorithms, solve problems regularly, review your projects, and practice explaining your thinking out loud.
+<|end|>
+
+<|user|>
+How to prepare for interviews?
+<|assistant|>
+Practice data structures and algorithms, solve problems regularly, review your projects, and practice explaining your thinking out loud.
+<|end|>
+
+<|user|>
+How do I become a data scientist?
+<|assistant|>
+Learn Python, statistics and machine learning, practice with real datasets, and build a portfolio of projects.
+<|end|>
+
+<|user|>
+How do I become a web developer?
+<|assistant|>
+Learn HTML, CSS and JavaScript first, then a framework, and build real websites for practice.
+<|end|>
+
+<|user|>
+How can I improve my English?
+<|assistant|>
+Read every day, watch shows in English, practice speaking, and learn a few new words daily.
+<|end|>
+
+<|user|>
+How do I stay focused while studying?
+<|assistant|>
+Remove distractions, study in short focused sessions with breaks, and set a clear goal for each session.
+<|end|>
+
+<|user|>
+How many days are in a week?
+<|assistant|>
+There are 7 days in a week.
+<|end|>
+
+<|user|>
+How many days are in a year?
+<|assistant|>
+A normal year has 365 days. A leap year has 366 days.
+<|end|>
+
+<|user|>
+How many months are in a year?
+<|assistant|>
+There are 12 months in a year.
+<|end|>
+
+<|user|>
+How many hours are in a day?
+<|assistant|>
+There are 24 hours in a day.
+<|end|>
+
+<|user|>
+How many minutes are in an hour?
+<|assistant|>
+There are 60 minutes in an hour.
+<|end|>
+
+<|user|>
+How many seconds are in a minute?
+<|assistant|>
+There are 60 seconds in a minute.
+<|end|>
+
+<|user|>
+What is a leap year?
+<|assistant|>
+A leap year has 366 days instead of 365. February has 29 days in a leap year.
+<|end|>
+
+<|user|>
+What is the capital of India?
+<|assistant|>
+The capital of India is New Delhi.
+<|end|>
+
+<|user|>
+What is the capital of France?
+<|assistant|>
+The capital of France is Paris.
+<|end|>
+
+<|user|>
+What is the capital of the USA?
+<|assistant|>
+The capital of the United States is Washington, D.C.
+<|end|>
+
+<|user|>
+What is the capital of America?
+<|assistant|>
+The capital of the United States is Washington, D.C.
+<|end|>
+
+<|user|>
+What is the capital of the United States?
+<|assistant|>
+The capital of the United States is Washington, D.C.
+<|end|>
+
+<|user|>
+What is the capital of England?
+<|assistant|>
+The capital of the United Kingdom is London.
+<|end|>
+
+<|user|>
+What is the capital of the UK?
+<|assistant|>
+The capital of the United Kingdom is London.
+<|end|>
+
+<|user|>
+What is the capital of Japan?
+<|assistant|>
+The capital of Japan is Tokyo.
+<|end|>
+
+<|user|>
+What is the capital of China?
+<|assistant|>
+The capital of China is Beijing.
+<|end|>
+
+<|user|>
+What is the capital of Germany?
+<|assistant|>
+The capital of Germany is Berlin.
+<|end|>
+
+<|user|>
+What is the capital of Italy?
+<|assistant|>
+The capital of Italy is Rome.
+<|end|>
+
+<|user|>
+What is the capital of Spain?
+<|assistant|>
+The capital of Spain is Madrid.
+<|end|>
+
+<|user|>
+What is the capital of Russia?
+<|assistant|>
+The capital of Russia is Moscow.
+<|end|>
+
+<|user|>
+What is the capital of Canada?
+<|assistant|>
+The capital of Canada is Ottawa.
+<|end|>
+
+<|user|>
+What is the capital of Australia?
+<|assistant|>
+The capital of Australia is Canberra.
+<|end|>
+
+<|user|>
+What is the capital of Brazil?
+<|assistant|>
+The capital of Brazil is Brasilia.
+<|end|>
+
+<|user|>
+What is the capital of Nepal?
+<|assistant|>
+The capital of Nepal is Kathmandu.
+<|end|>
+
+<|user|>
+What is the capital of Pakistan?
+<|assistant|>
+The capital of Pakistan is Islamabad.
+<|end|>
+
+<|user|>
+What is the capital of Bangladesh?
+<|assistant|>
+The capital of Bangladesh is Dhaka.
+<|end|>
+
+<|user|>
+What is the capital of Egypt?
+<|assistant|>
+The capital of Egypt is Cairo.
+<|end|>
+
+<|user|>
+What is the capital of South Africa?
+<|assistant|>
+South Africa has three capitals: Pretoria, Cape Town and Bloemfontein.
+<|end|>
+
+<|user|>
+What is the capital of Karnataka?
+<|assistant|>
+The capital of Karnataka is Bengaluru.
+<|end|>
+
+<|user|>
+What is the capital of Maharashtra?
+<|assistant|>
+The capital of Maharashtra is Mumbai.
+<|end|>
+
+<|user|>
+What is the capital of Tamil Nadu?
+<|assistant|>
+The capital of Tamil Nadu is Chennai.
+<|end|>
+
+<|user|>
+What is the capital of Telangana?
+<|assistant|>
+The capital of Telangana is Hyderabad.
+<|end|>
+
+<|user|>
+How many continents are there?
+<|assistant|>
+There are seven continents: Asia, Africa, North America, South America, Antarctica, Europe and Australia.
+<|end|>
+
+<|user|>
+What is the largest continent?
+<|assistant|>
+Asia is the largest continent.
+<|end|>
+
+<|user|>
+What is the largest ocean?
+<|assistant|>
+The Pacific Ocean is the largest ocean.
+<|end|>
+
+<|user|>
+What is the largest country?
+<|assistant|>
+Russia is the largest country by area.
+<|end|>
+
+<|user|>
+What is the most populated country?
+<|assistant|>
+India has the largest population in the world, followed by China.
+<|end|>
+
+<|user|>
+Which country has the most people?
+<|assistant|>
+India has the largest population in the world, followed by China.
+<|end|>
+
+<|user|>
+What is the tallest mountain?
+<|assistant|>
+Mount Everest is the tallest mountain above sea level, at about 8,849 meters.
+<|end|>
+
+<|user|>
+What is the highest mountain?
+<|assistant|>
+Mount Everest is the tallest mountain above sea level, at about 8,849 meters.
+<|end|>
+
+<|user|>
+What is the longest river?
+<|assistant|>
+The Nile is usually considered the longest river in the world.
+<|end|>
+
+<|user|>
+What is the largest desert?
+<|assistant|>
+The largest hot desert is the Sahara. Antarctica is the largest desert overall.
+<|end|>
+
+<|user|>
+What is the national animal of India?
+<|assistant|>
+The national animal of India is the Bengal tiger.
+<|end|>
+
+<|user|>
+What is the national bird of India?
+<|assistant|>
+The national bird of India is the peacock.
+<|end|>
+
+<|user|>
+What is the national flower of India?
+<|assistant|>
+The national flower of India is the lotus.
+<|end|>
+
+<|user|>
+Who is the father of the nation of India?
+<|assistant|>
+Mahatma Gandhi is called the Father of the Nation in India.
+<|end|>
+
+<|user|>
+Who was the first prime minister of India?
+<|assistant|>
+Jawaharlal Nehru was the first Prime Minister of India.
+<|end|>
+
+<|user|>
+When did India get independence?
+<|assistant|>
+India became independent on 15 August 1947.
+<|end|>
+
+<|user|>
+What is the national language of India?
+<|assistant|>
+India has no single national language. Hindi and English are the official languages of the central government.
+<|end|>
+
+<|user|>
+What is the sun?
+<|assistant|>
+The Sun is a star at the center of our solar system. It gives Earth light and heat.
+<|end|>
+
+<|user|>
+How many planets are in the solar system?
+<|assistant|>
+There are eight planets in the solar system.
+<|end|>
+
+<|user|>
+What are the planets in the solar system?
+<|assistant|>
+Mercury, Venus, Earth, Mars, Jupiter, Saturn, Uranus and Neptune.
+<|end|>
+
+<|user|>
+Name the planets
+<|assistant|>
+Mercury, Venus, Earth, Mars, Jupiter, Saturn, Uranus and Neptune.
+<|end|>
+
+<|user|>
+What is the largest planet?
+<|assistant|>
+Jupiter is the largest planet in the solar system.
+<|end|>
+
+<|user|>
+What is the smallest planet?
+<|assistant|>
+Mercury is the smallest planet in the solar system.
+<|end|>
+
+<|user|>
+Which planet is closest to the sun?
+<|assistant|>
+Mercury is the closest planet to the Sun.
+<|end|>
+
+<|user|>
+Which planet is called the red planet?
+<|assistant|>
+Mars is called the Red Planet.
+<|end|>
+
+<|user|>
+What is the moon?
+<|assistant|>
+The Moon is Earth's natural satellite. It orbits Earth about once every 27 days.
+<|end|>
+
+<|user|>
+What is gravity?
+<|assistant|>
+Gravity is the force that pulls objects toward each other. It keeps us on the ground and keeps planets in orbit.
+<|end|>
+
+<|user|>
+Why is the sky blue?
+<|assistant|>
+Air scatters blue sunlight more than other colors, so the sky looks blue to us.
+<|end|>
+
+<|user|>
+What is photosynthesis?
+<|assistant|>
+Photosynthesis is the process plants use to make food from sunlight, water and carbon dioxide, releasing oxygen.
+<|end|>
+
+<|user|>
+What is water made of?
+<|assistant|>
+Water is made of two hydrogen atoms and one oxygen atom. Its formula is H2O.
+<|end|>
+
+<|user|>
+What is the formula of water?
+<|assistant|>
+Water is made of two hydrogen atoms and one oxygen atom. Its formula is H2O.
+<|end|>
+
+<|user|>
+What is the boiling point of water?
+<|assistant|>
+Water boils at 100 degrees Celsius at sea level.
+<|end|>
+
+<|user|>
+What is the freezing point of water?
+<|assistant|>
+Water freezes at 0 degrees Celsius.
+<|end|>
+
+<|user|>
+What is an atom?
+<|assistant|>
+An atom is the smallest unit of a chemical element. It has protons, neutrons and electrons.
+<|end|>
+
+<|user|>
+What is DNA?
+<|assistant|>
+DNA is the molecule that carries the genetic instructions of living things.
+<|end|>
+
+<|user|>
+What is a cell?
+<|assistant|>
+A cell is the basic unit of life. All living things are made of cells.
+<|end|>
+
+<|user|>
+What is electricity?
+<|assistant|>
+Electricity is the flow of electric charge, usually electrons, through a conductor.
+<|end|>
+
+<|user|>
+What is the speed of light?
+<|assistant|>
+Light travels at about 300,000 kilometers per second in a vacuum.
+<|end|>
+
+<|user|>
+What is the speed of sound?
+<|assistant|>
+Sound travels at about 343 meters per second in air.
+<|end|>
+
+<|user|>
+What is oxygen?
+<|assistant|>
+Oxygen is a gas that living things need to breathe. It makes up about 21 percent of the air.
+<|end|>
+
+<|user|>
+What is climate change?
+<|assistant|>
+Climate change is the long-term change in Earth's temperature and weather, mainly caused by burning fossil fuels.
+<|end|>
+
+<|user|>
+How many bones are in the human body?
+<|assistant|>
+An adult human has 206 bones.
+<|end|>
+
+<|user|>
+What is the largest organ of the human body?
+<|assistant|>
+The skin is the largest organ of the human body.
+<|end|>
+
+<|user|>
+How many teeth do adults have?
+<|assistant|>
+Adults usually have 32 teeth.
+<|end|>
+
+<|user|>
+Who invented the telephone?
+<|assistant|>
+Alexander Graham Bell is credited with inventing the telephone.
+<|end|>
+
+<|user|>
+Who invented the light bulb?
+<|assistant|>
+Thomas Edison is widely credited with inventing a practical light bulb.
+<|end|>
+
+<|user|>
+Who discovered gravity?
+<|assistant|>
+Isaac Newton described the law of universal gravitation.
+<|end|>
+
+<|user|>
+Who is Albert Einstein?
+<|assistant|>
+Albert Einstein was a physicist famous for the theory of relativity and the equation E = mc^2.
+<|end|>
+
+<|user|>
+Who is Isaac Newton?
+<|assistant|>
+Isaac Newton was a scientist who described the laws of motion and gravity.
+<|end|>
+
+<|user|>
+Who invented the computer?
+<|assistant|>
+Charles Babbage is called the father of the computer for designing early mechanical computers.
+<|end|>
+
+<|user|>
+Who invented the internet?
+<|assistant|>
+The internet grew from ARPANET. Vint Cerf and Bob Kahn designed its core TCP/IP protocols.
+<|end|>
+
+<|user|>
+Who invented the airplane?
+<|assistant|>
+The Wright brothers made the first powered airplane flight in 1903.
+<|end|>
+
+<|user|>
+Who wrote Romeo and Juliet?
+<|assistant|>
+William Shakespeare wrote Romeo and Juliet.
+<|end|>
+
+<|user|>
+Who painted the Mona Lisa?
+<|assistant|>
+Leonardo da Vinci painted the Mona Lisa.
+<|end|>
+
+<|user|>
+Who is the founder of Microsoft?
+<|assistant|>
+Bill Gates and Paul Allen founded Microsoft.
+<|end|>
+
+<|user|>
+Who is the founder of Apple?
+<|assistant|>
+Steve Jobs, Steve Wozniak and Ronald Wayne founded Apple.
+<|end|>
+
+<|user|>
+Who is the founder of Google?
+<|assistant|>
+Larry Page and Sergey Brin founded Google.
+<|end|>
+
+<|user|>
+Who created Python?
+<|assistant|>
+Guido van Rossum created Python.
+<|end|>
+
+<|user|>
+Who created Java?
+<|assistant|>
+James Gosling created Java at Sun Microsystems.
+<|end|>
+
+<|user|>
+Who created Linux?
+<|assistant|>
+Linus Torvalds created the Linux kernel.
+<|end|>
+
+<|user|>
+Who is the father of AI?
+<|assistant|>
+John McCarthy is often called the father of artificial intelligence. He coined the term in 1956.
+<|end|>
+
+<|user|>
+Who is the father of artificial intelligence?
+<|assistant|>
+John McCarthy is often called the father of artificial intelligence. He coined the term in 1956.
+<|end|>
+
+<|user|>
+What is a computer?
+<|assistant|>
+A computer is a machine that stores and processes data by following instructions called programs.
+<|end|>
+
+<|user|>
+What is the internet?
+<|assistant|>
+The internet is a global network of computers that share information with each other.
+<|end|>
+
+<|user|>
+What is a CPU?
+<|assistant|>
+The CPU, or central processing unit, is the part of a computer that executes instructions.
+<|end|>
+
+<|user|>
+What is RAM?
+<|assistant|>
+RAM is a computer's short-term memory. It holds data that programs are using right now.
+<|end|>
+
+<|user|>
+What is an operating system?
+<|assistant|>
+An operating system manages a computer's hardware and runs programs. Examples are Windows, Linux and macOS.
+<|end|>
+
+<|user|>
+What is software?
+<|assistant|>
+Software is a set of programs and instructions that tell a computer what to do.
+<|end|>
+
+<|user|>
+What is hardware?
+<|assistant|>
+Hardware is the physical parts of a computer, such as the CPU, memory and keyboard.
+<|end|>
+
+<|user|>
+What is a website?
+<|assistant|>
+A website is a collection of web pages that you can open in a browser.
+<|end|>
+
+<|user|>
+What is a browser?
+<|assistant|>
+A browser is a program that opens websites, such as Chrome, Firefox or Edge.
+<|end|>
+
+<|user|>
+What is email?
+<|assistant|>
+Email is a way to send digital messages over the internet.
+<|end|>
+
+<|user|>
+What is a virus?
+<|assistant|>
+A computer virus is a harmful program that spreads to other computers and can damage files or steal data.
+<|end|>
+
+<|user|>
+What is a computer virus?
+<|assistant|>
+A computer virus is a harmful program that spreads to other computers and can damage files or steal data.
+<|end|>
+
+<|user|>
+What is a password?
+<|assistant|>
+A password is a secret word or phrase that protects your accounts. Use long, unique passwords.
+<|end|>
+
+<|user|>
+What is pi?
+<|assistant|>
+Pi is the ratio of a circle's circumference to its diameter. It is about 3.14159.
+<|end|>
+
+<|user|>
+What is a prime number?
+<|assistant|>
+A prime number is a number greater than 1 that can only be divided by 1 and itself, like 2, 3, 5 and 11.
+<|end|>
+
+<|user|>
+What is an even number?
+<|assistant|>
+An even number can be divided by 2 with no remainder, like 2, 4 and 6.
+<|end|>
+
+<|user|>
+What is an odd number?
+<|assistant|>
+An odd number leaves a remainder of 1 when divided by 2, like 1, 3 and 5.
+<|end|>
+
+<|user|>
+What is a percentage?
+<|assistant|>
+A percentage is a number out of 100. For example, 50 percent means half.
+<|end|>
+
+<|user|>
+What is an average?
+<|assistant|>
+The average is the sum of the values divided by how many values there are.
+<|end|>
+
+<|user|>
+What is a square root?
+<|assistant|>
+The square root of a number is a value that, multiplied by itself, gives that number. The square root of 9 is 3.
+<|end|>

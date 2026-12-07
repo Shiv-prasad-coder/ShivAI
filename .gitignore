@@ -1,0 +1,24 @@
+# Python
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# Model checkpoints (large; the chat app does not need them)
+*.pth
+checkpoints_small_64x2/
+
+# Logs, archives, backups
+train_log.txt
+*.zip
+dataset/*_backup.txt
+dataset/*before_expansion*.txt
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local secrets (Streamlit)
+.streamlit/secrets.toml
