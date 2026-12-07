@@ -20,6 +20,15 @@ STOPWORDS = {
 }
 
 
+ABBREVIATIONS = {
+    "ai": "artificial intelligence", "ml": "machine learning", "dl": "deep learning",
+    "nlp": "natural language processing", "os": "operating system", "db": "database",
+    "dbms": "database management system", "oop": "object oriented programming",
+    "js": "javascript", "ui": "user interface", "ux": "user experience",
+    "cpu": "cpu", "llm": "large language model",
+}
+
+
 def _features(text):
     words = re.findall(r"[a-z0-9]+", text.lower())
     content = [w for w in words if w not in STOPWORDS] or words
@@ -82,18 +91,35 @@ class Retriever:
         norm = math.sqrt(sum(v * v for v in vector.values())) or 1.0
         return {term: v / norm for term, v in vector.items()}
 
-    def _correct_spelling(self, question):
-        """Replace unknown words with the closest dataset word (pyhton -> python)."""
-        corrected = []
+    def shares_word(self, question, other):
+        """True if both texts contain at least one common meaningful word."""
+        def words(text):
+            return {w for w in re.findall(r"[a-z0-9]+", self._correct_spelling(text))
+                    if w not in STOPWORDS and len(w) >= 2}
+        return bool(words(question) & words(other))
 
-        for word in re.findall(r"[a-z0-9]+", question.lower()):
+    def _correct_spelling(self, question):
+        """Replace unknown words with the closest dataset word (pyhton -> python),
+        and expand abbreviations (AI -> artificial intelligence)."""
+        corrected = []
+        text = question.lower()
+
+        # Not in questions about ShivAI itself: "are you an AI?"
+        if not re.search(r"\b(you|your|yourself)\b", text):
+            for short, full in ABBREVIATIONS.items():
+                text = re.sub(rf"\b{short}\b", full, text)
+
+        for word in re.findall(r"[a-z0-9]+", text):
             if word in STOPWORDS or f"w:{word}" in self.idf or len(word) < 4:
                 corrected.append(word)
                 continue
 
             close = difflib.get_close_matches(
-                word, self.known_words, n=1, cutoff=0.8
+                word, self.known_words, n=3, cutoff=0.8
             )
+            # Only real words of similar length ("pyhton" -> "python"),
+            # never things like "asdf" -> "0xasdf"
+            close = [c for c in close if c.isalpha() and abs(len(c) - len(word)) <= 1]
             corrected.append(close[0] if close else word)
 
         return " ".join(corrected)

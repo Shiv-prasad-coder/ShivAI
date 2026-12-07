@@ -351,7 +351,11 @@ def get_answer(question):
             return from_wikipedia
 
     if source == "unknown":
-        if state.documents or state.images:
+        if not web.worth_looking_up(resolved):
+            text = ("I didn't quite get that. 🤔 Could you ask a full question? For example: "
+                    "*\"What is machine learning?\"*, *\"Who is APJ Abdul Kalam?\"* or "
+                    "*\"Show me photos of the Taj Mahal\"*.")
+        elif state.documents or state.images:
             text = ("I couldn't find that in your uploaded files, my knowledge base "
                     "or Wikipedia. Try asking with words that appear in the file.")
         elif online:

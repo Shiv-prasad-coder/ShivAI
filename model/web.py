@@ -78,12 +78,39 @@ def _stem(words):
     return {w[:-1] if len(w) > 3 and w.endswith("s") else w for w in words}
 
 
+QUESTION_FORM = re.compile(
+    r"^(?:what|who|whom|whose|where|when|why|how|which|is|are|was|were|do|does|did|can|"
+    r"could|tell me|explain|define|describe|search|info|information|history of|facts about)\b",
+    re.IGNORECASE,
+)
+
+
+def worth_looking_up(question):
+    """False for fragments and typos ("df\\", "ok k", "xyz") that would match
+    a random article. A lookup needs a real question, a topic of 2+ words,
+    or a single word of 4+ letters ("Einstein")."""
+    text = question.strip().lower()
+    words = re.findall(r"[a-z0-9]+", text)
+    if not words:
+        return False
+
+    content = [w for w in re.findall(r"[a-z0-9]+", topic_of(question).lower()) if w not in STOP]
+    if QUESTION_FORM.match(text):
+        return any(len(w) >= 2 for w in content)
+    if len(content) >= 2:
+        return all(len(w) >= 2 for w in content) and sum(len(w) >= 3 for w in content) >= 1
+    return len(content) == 1 and len(content[0]) >= 4 and not content[0].isdigit()
+
+
 @lru_cache(maxsize=256)
 def wikipedia(question):
     """Return {title, text, image, url} for the best-matching article, or None.
 
     One API request fetches search results with their intros and pictures.
     """
+    if not worth_looking_up(question):
+        return None
+
     topic = topic_of(question)
 
     data = _get("https://en.wikipedia.org/w/api.php", action="query", format="json",

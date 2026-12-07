@@ -158,7 +158,9 @@ def respond(question, max_new_tokens=100):
     if score >= CONFIDENT_MATCH:
         return answer, "dataset"
 
-    if score >= PARTIAL_MATCH:
+    # A partial match must share a real word, not just similar letters
+    # ("asdf" shouldn't match a question about "classification")
+    if score >= PARTIAL_MATCH and retriever.shares_word(question, matched_question):
         return (
             f'I am not completely sure, but here is what I know about '
             f'"{matched_question}":\n{answer}',
