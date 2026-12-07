@@ -13,6 +13,7 @@ from model.images import IMAGE_EXTENSIONS, ImageInfo
 from model.skills import skill_answer
 from model import web
 from model.picture_requests import is_more_request
+from model.context import answer_from_article, remember_from_question, resolve
 
 st.set_page_config(page_title="ShivAI", page_icon="🤖", layout="centered")
 
@@ -161,6 +162,8 @@ state.setdefault("pending", None)    # prompt from a suggestion button
 state.setdefault("last_wiki", None)    # (title, next paragraph) for "tell me more"
 state.setdefault("last_images", None)  # (topic, count, page) for "more photos"
 state.setdefault("last_answer", None)  # "wiki" | "images": what a plain "more" continues
+state.setdefault("entity", None)       # what we're talking about, for "he", "it", "his"...
+state.setdefault("entity_article", None)  # (title, url) when the entity has a Wikipedia article
 
 MORE_REQUEST = (r"^(tell me more|more|show me more|show more|more please|more details|more info|"
                 r"go on|continue|explain more|elaborate|another one|next)\W*$")
@@ -212,8 +215,18 @@ def picture_answer(topic, count, page=1, generate=False):
     return intro + "\n\n_Say **more photos** for more._", "web-images", images
 
 
-def web_answer(question):
-    """Explicit internet requests. Returns (text, source, web_images) or None."""
+def remember(entity, article=None):
+    """Set the conversation topic that pronouns refer to."""
+    state.entity = entity
+    state.entity_article = article
+
+
+def web_answer(question, resolved):
+    """Explicit internet requests. Returns (text, source, web_images) or None.
+
+    `resolved` is the question with pronouns replaced ("show me his photos"
+    -> "show me A. P. J. Abdul Kalam's photos").
+    """
     q = question.strip().lower()
 
     place = web.weather_request(question)
@@ -236,9 +249,12 @@ def web_answer(question):
         topic, count, page = state.last_images
         return picture_answer(topic, count, page + 1)
 
-    request = web.image_request(question)
+    request = web.image_request(resolved)
     if request:
-        return picture_answer(request.topic, request.count, generate=request.generate)
+        topic = re.sub(r"'s$", "", request.topic)
+        if resolved == question:          # a new subject, not "his photos"
+            remember(topic)
+        return picture_answer(topic, request.count, generate=request.generate)
 
     if re.match(MORE_REQUEST, q) and state.last_wiki:
         title, start = state.last_wiki
@@ -259,12 +275,24 @@ def wikipedia_answer(question):
 
     state.last_wiki = (article["title"], 2)  # the answer shows the first 2 paragraphs
     state.last_answer = "wiki"
+    remember(article["title"], (article["title"], article["url"]))
     text = (f"**{article['title']}**\n\n{article['text']}\n\n"
             f"[Read the full article on Wikipedia]({article['url']}) · "
             "_say **tell me more** to continue_")
     images = [{"thumb": article["image"], "page": article["url"],
                "title": article["title"], "credit": "Wikipedia"}] if article["image"] else []
     return text, "wikipedia", images
+
+
+def follow_up_from_article():
+    """Answer the current follow-up from the remembered article, or None."""
+    title, url = state.entity_article
+    sentence = answer_from_article(title, state.current_resolved)
+    if not sentence:
+        return None
+    state.last_answer = "wiki"
+    return (f"{sentence}\n\n_From the Wikipedia article on [{title}]({url})_",
+            "wikipedia", [])
 
 
 def get_answer(question):
@@ -275,8 +303,13 @@ def get_answer(question):
     if skill:
         return skill, "skill", []
 
+    # Follow-ups: "when was he born?" -> "when was A. P. J. Abdul Kalam born?"
+    resolved = resolve(question, state.entity, bool(state.documents or state.images))
+    is_follow_up = resolved != question
+    state.current_resolved = resolved
+
     if online:
-        from_web = web_answer(question)
+        from_web = web_answer(question, resolved)
         if from_web:
             return from_web
 
@@ -284,11 +317,33 @@ def get_answer(question):
     if from_files:
         return (*from_files, [])
 
-    text, source = respond(question)
+    # A follow-up about a Wikipedia topic: find the answer inside that article
+    if is_follow_up and state.entity_article and online:
+        from_article = follow_up_from_article()
+        if from_article:
+            return from_article
+
+    text, source = respond(resolved)
+    if source == "dataset":
+        topic = remember_from_question(resolved)
+        if topic:
+            remember(topic)
+        return text, source, []
+
+    # A follow-up about a topic without an article yet (e.g. after "taj mahal
+    # photos"): look up the topic's own article, then search inside it
+    if is_follow_up and not state.entity_article and online:
+        article = web.wikipedia(state.entity)
+        if article:
+            remember(state.entity, (article["title"], article["url"]))
+            state.last_wiki = (article["title"], 2)
+            from_article = follow_up_from_article()
+            if from_article:
+                return from_article
 
     # Knowledge base unsure or clueless: try Wikipedia
     if source != "dataset" and online:
-        from_wikipedia = wikipedia_answer(question)
+        from_wikipedia = wikipedia_answer(resolved)
         if from_wikipedia:
             return from_wikipedia
 
@@ -409,8 +464,17 @@ with st.sidebar:
     if st.button("✨  New chat", width="stretch", type="primary"):
         for key in ("messages", "documents", "images"):
             state[key] = [] if key == "messages" else {}
-        state.last_kind = None
+        for key in ("last_kind", "last_wiki", "last_images", "last_answer",
+                    "entity", "entity_article"):
+            state[key] = None
         st.rerun()
+
+    if state.entity:
+        c1, c2 = st.columns([5, 1])
+        c1.markdown(f"🧠 Talking about **{state.entity}**")
+        if c2.button("✕", key="forget-topic", help="Forget this topic"):
+            remember(None)
+            st.rerun()
 
     st.markdown("#### 📎 Your files")
     if not state.documents and not state.images:

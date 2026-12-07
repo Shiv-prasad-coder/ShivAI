@@ -68,6 +68,12 @@ ABBREVIATIONS = {
 
 # ------------------------------------------------------------- Wikipedia --
 
+def _clean_extract(text):
+    """Drop pronunciation leftovers: 'Kalam (  UB-duul kə-LAHM; 15 October' -> 'Kalam (15 October'."""
+    text = re.sub(r"\(\s+[^();]*;\s*", "(", text)
+    return re.sub(r"\s*\(\s*\)", "", text)
+
+
 def _stem(words):
     return {w[:-1] if len(w) > 3 and w.endswith("s") else w for w in words}
 
@@ -101,9 +107,7 @@ def wikipedia(question):
         if len(wanted & found) / max(len(wanted), 1) < 0.6:
             continue
 
-        # Drop pronunciation leftovers: "Kalam (  UB-duul kə-LAHM; 15 October" -> "Kalam (15 October"
-        text = re.sub(r"\(\s+[^();]*;\s*", "(", text)
-        text = re.sub(r"\s*\(\s*\)", "", text)
+        text = _clean_extract(text)
         paragraphs = [p for p in text.split("\n") if p.strip()]
         return {
             "title": page["title"],
@@ -124,8 +128,28 @@ def _article_paragraphs(title):
         return []
 
     page = next(iter(data["query"].get("pages", {}).values()), {})
-    # Keep real paragraphs; drop section headings and very short lines
-    return [p.strip() for p in page.get("extract", "").split("\n") if len(p.strip()) > 80]
+
+    # Keep real paragraphs; drop headings and stop at the reference sections
+    paragraphs = []
+    for line in _clean_extract(page.get("extract", "")).split("\n"):
+        line = line.strip()
+        if line.lower() in END_SECTIONS:
+            break
+        if len(line) > 80:
+            paragraphs.append(line)
+    return paragraphs
+
+
+END_SECTIONS = {
+    "see also", "references", "notes", "bibliography", "further reading", "external links",
+    "works", "books", "publications", "selected works", "filmography", "discography",
+    "sources", "citations", "footnotes", "literary works", "writings",
+}
+
+
+def article_paragraphs(title):
+    """All paragraphs of a Wikipedia article (cached)."""
+    return _article_paragraphs(title)
 
 
 def wikipedia_more(title, start, count=3):

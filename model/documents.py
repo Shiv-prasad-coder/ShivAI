@@ -54,6 +54,13 @@ def extract_text(name, data):
     raise ValueError(f"Unsupported file type: .{ext}")
 
 
+# Split after . ! ? but not after abbreviations like "r.", "Dr.", "St.", "e.g.", "U.S."
+SENTENCE_END = re.compile(
+    r"(?<![\s(.][A-Za-z]\.)(?<!\b(?:Mr|Dr|St|Jr|Sr|Ms|vs|No|Co|Mt)\.)(?<!\bMrs\.)"
+    r"(?<=[.!?])\s+(?=[A-Z0-9\"'(])"
+)
+
+
 def _split_sentences(text):
     sentences = []
 
@@ -62,7 +69,7 @@ def _split_sentences(text):
         if not line:
             continue
 
-        for part in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(])", line):
+        for part in SENTENCE_END.split(line):
             part = part.strip()
             if len(re.findall(r"[A-Za-z0-9]+", part)) >= 2:
                 sentences.append(part)
