@@ -146,7 +146,10 @@ def _clean_topic(topic):
 
 
 def parse(question):
-    """Return a PictureRequest, or None if the sentence isn't asking for pictures."""
+    """Return a PictureRequest, or None if the sentence isn't asking for pictures
+    of a named topic (see bare_request() for "show pictures also")."""
+    if bare_request(question) is not None:
+        return None
     text = _clean(question)
     text = re.sub(rf"^{POLITE}", "", text).strip()
     text = TRAILING.sub("", text).strip()   # "... photos please", "... wallpaper hd"
@@ -159,7 +162,8 @@ def parse(question):
         topic = _clean_topic(match.group("topic"))
         words = topic.split()
 
-        if not topic or len(topic) < 2 or len(words) > 8 or NOT_A_TOPIC.search(topic):
+        if (not topic or len(topic) < 2 or len(words) > 8 or NOT_A_TOPIC.search(topic)
+                or FILLER_ONLY.match(topic)):
             continue
 
         # "draw"/"sketch" alone are clear; "make/create/design X" needs a picture word
@@ -179,6 +183,38 @@ def parse(question):
         return PictureRequest(topic=topic, count=count, generate=(kind == "generate"))
 
     return None
+
+
+FILLER_ONLY = re.compile(
+    r"^(?:(?:also|too|again|please|now|then|as well|aswell|as|well|more|it|him|her|them|"
+    r"this|that|this one|that one|the same|same|those|these|one|ones)\s*)+$",
+    re.IGNORECASE,
+)
+BARE_REQUEST = re.compile(
+    rf"^(?:(?:also|and|now|then|ok|okay|so)\s+)?(?:(?:{VERB})\s+)?{QUANTITY}{QUALITY}{NOUN}"
+    r"(?:\s+(?:of|for|about)\s+(?:it|him|her|them|this|that|this one|that one|the same|"
+    r"those|these|same|the team|the place|the person))?"
+    r"(?:\s+(?:too|also|as well|aswell|please|again|now|then))*$",
+    re.IGNORECASE,
+)
+
+
+def bare_request(question):
+    """Picture request without its own topic ("show pictures also", "any pics?",
+    "photos of it too"). Returns the number of pictures wanted, or None.
+    The caller uses the current conversation topic."""
+    if is_more_request(question):
+        return None  # "more photos" continues the previous search
+    text = re.sub(rf"^{POLITE}", "", _clean(question)).strip()
+    text = TRAILING.sub("", text).strip()
+    match = BARE_REQUEST.match(text)
+    if not match:
+        return None
+    value = match.group("count")
+    if value:
+        count = int(value) if value.isdigit() else NUMBERS.get(value, DEFAULT_COUNT)
+        return max(1, min(count, MAX_COUNT))
+    return DEFAULT_COUNT
 
 
 def is_more_request(question):

@@ -3,7 +3,7 @@
 Run:  python test_picture_requests.py
 """
 
-from model.picture_requests import is_more_request, parse
+from model.picture_requests import bare_request, is_more_request, parse
 
 # sentence -> expected topic  (optionally (topic, count) or (topic, count, generate))
 PICTURE_REQUESTS = {
@@ -181,6 +181,20 @@ NOT_PICTURE_REQUESTS = [
     "can you help me", "do you have feelings", "is there a god",
 ]
 
+# Picture requests without a topic: use the conversation's current topic
+BARE_REQUESTS = {
+    "show pictures also": 6, "show me pictures": 6, "show pictures": 6, "pictures": 6,
+    "pics?": 6, "any pics": 6, "any photos?": 6, "photos please": 6, "pics pls": 6,
+    "show photos of it": 6, "show me photos of him too": 6, "pictures of them": 6,
+    "can you show me some pictures": 6, "also show pictures": 6, "and photos": 6,
+    "show me 3 photos": 3, "give me two pictures": 2, "i want to see pictures": 6,
+    "do you have pictures of it": 6, "send pics": 6, "images too": 6, "photos as well": 6,
+    "show me some hd wallpapers": 6, "ok show photos": 6,
+}
+NOT_BARE_REQUESTS = ["show me pictures of the taj mahal", "taj mahal photos", "what is a picture",
+                     "compress my photos", "how do i take pictures", "show me the code",
+                     "pictures are nice", "tell me more", "more photos"]
+
 MORE_REQUESTS = ["more photos", "show me more pictures", "more pics please", "another photo",
                  "different images", "next images", "give me 5 more photos", "more ones",
                  "load more", "next page", "show more pictures", "send me more pics"]
@@ -206,6 +220,20 @@ def main():
             failures += 1
             print(f"FAIL not-pic  {sentence!r}: got {result}")
 
+    for sentence, count in BARE_REQUESTS.items():
+        got = bare_request(sentence)
+        if got != count:
+            failures += 1
+            print(f"FAIL bare     {sentence!r}: got {got}, want {count}")
+        if parse(sentence) is not None:
+            failures += 1
+            print(f"FAIL bare-parse {sentence!r}: parse() found topic {parse(sentence).topic!r}")
+
+    for sentence in NOT_BARE_REQUESTS:
+        if bare_request(sentence) is not None:
+            failures += 1
+            print(f"FAIL not-bare {sentence!r}")
+
     for sentence in MORE_REQUESTS:
         if not is_more_request(sentence):
             failures += 1
@@ -216,7 +244,8 @@ def main():
             failures += 1
             print(f"FAIL not-more {sentence!r}")
 
-    total = len(PICTURE_REQUESTS) + len(NOT_PICTURE_REQUESTS) + len(MORE_REQUESTS) + len(NOT_MORE_REQUESTS)
+    total = (len(PICTURE_REQUESTS) + len(NOT_PICTURE_REQUESTS) + len(MORE_REQUESTS)
+             + len(NOT_MORE_REQUESTS) + 2 * len(BARE_REQUESTS) + len(NOT_BARE_REQUESTS))
     print(f"\n{total - failures}/{total} passed")
     return failures
 

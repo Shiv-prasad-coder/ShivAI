@@ -26,7 +26,9 @@ FILLER = re.compile(
     re.IGNORECASE,
 )
 STOP = {"the", "a", "an", "of", "in", "on", "is", "are", "was", "for", "to", "and",
-        "who", "what", "about", "me", "tell", "does", "do", "how", "why", "which"}
+        "who", "what", "about", "me", "tell", "does", "do", "how", "why", "which",
+        "also", "too", "please", "pls", "plz", "again", "some", "any", "more", "show",
+        "give", "get", "can", "you", "i", "want", "know", "now", "just"}
 
 
 def _get(url, **params):
@@ -112,7 +114,28 @@ def wikipedia(question):
         return None
 
     topic = topic_of(question)
+    article = _wikipedia_lookup(topic)
+    if article:
+        return article
 
+    # Nothing relevant: maybe a typo ("mumubai indians"). Ask Wikipedia's
+    # "did you mean" and try once more with its suggestion.
+    suggestion = _wikipedia_suggestion(topic)
+    if suggestion and suggestion.lower() != topic.lower():
+        article = _wikipedia_lookup(suggestion)
+        if article:
+            article["corrected"] = suggestion
+            return article
+    return None
+
+
+def _wikipedia_suggestion(topic):
+    data = _get("https://en.wikipedia.org/w/api.php", action="query", format="json",
+                list="search", srsearch=topic, srlimit=1, srinfo="suggestion", srprop="")
+    return ((data or {}).get("query", {}).get("searchinfo", {}) or {}).get("suggestion")
+
+
+def _wikipedia_lookup(topic):
     data = _get("https://en.wikipedia.org/w/api.php", action="query", format="json",
                 generator="search", gsrsearch=topic, gsrlimit=3, redirects=1,
                 prop="extracts|pageimages|pageprops|info", exintro=1, explaintext=1,

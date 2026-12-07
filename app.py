@@ -14,7 +14,7 @@ from model.generate import respond, retriever
 from model.images import IMAGE_EXTENSIONS, ImageInfo
 from model.skills import skill_answer
 from model import web
-from model.picture_requests import is_more_request
+from model.picture_requests import bare_request, is_more_request
 from model.context import answer_from_article, remember_from_question, resolve
 from model import feedback, speech
 from model.normalize import normalize
@@ -253,6 +253,14 @@ def web_answer(question, resolved):
         topic, count, page = state.last_images
         return picture_answer(topic, count, page + 1)
 
+    # "show pictures also", "any pics?" -> pictures of what we're talking about
+    count = bare_request(question)
+    if count:
+        if state.entity:
+            return picture_answer(re.sub(r"'s$", "", state.entity), count)
+        return ("Pictures of what? 🙂 Try something like *\"show me photos of the Taj Mahal\"*.",
+                "unknown", [])
+
     request = web.image_request(resolved)
     if request:
         topic = re.sub(r"'s$", "", request.topic)
@@ -280,7 +288,9 @@ def wikipedia_answer(question):
     state.last_wiki = (article["title"], 2)  # the answer shows the first 2 paragraphs
     state.last_answer = "wiki"
     remember(article["title"], (article["title"], article["url"]))
-    text = (f"**{article['title']}**\n\n{article['text']}\n\n"
+    corrected = (f"_Showing results for **{article['corrected']}**_\n\n"
+                 if article.get("corrected") else "")
+    text = (f"{corrected}**{article['title']}**\n\n{article['text']}\n\n"
             f"[Read the full article on Wikipedia]({article['url']}) · "
             "_say **tell me more** to continue_")
     images = [{"thumb": article["image"], "page": article["url"],
@@ -331,9 +341,21 @@ def get_answer(question):
             return from_article
 
     text, source = respond(resolved)
+
+    # For follow-ups, the knowledge base must match what is being asked about
+    # the topic ("born" in "when was Albert Einstein born"), not just the topic.
+    if source == "dataset" and is_follow_up and online:
+        asked = re.sub(re.escape(state.entity or ""), " ", resolved, flags=re.IGNORECASE)
+        matched_question = retriever.search(resolved)[0][1]
+        if not retriever.shares_word(asked, matched_question):
+            source = "partial-follow-up"
+
     if source == "dataset":
-        topic = remember_from_question(resolved)
-        if topic:
+        # Remember the subject, preferably from the matched question
+        # ("albert einstien" matched "Who is Albert Einstein?")
+        matched_question = retriever.search(resolved)[0][1]
+        topic = remember_from_question(matched_question) or remember_from_question(resolved)
+        if topic and topic.lower() not in ("you", "your name", "shivai"):
             remember(topic)
         return text, source, []
 
@@ -365,6 +387,8 @@ def get_answer(question):
         elif online:
             text = ("I couldn't find anything about that in my knowledge base or on "
                     "Wikipedia. Try rephrasing, or ask about a specific topic.")
+    if source == "partial-follow-up":
+        source = "dataset"  # nothing better found: keep the knowledge-base answer
     return text, source, []
 
 
