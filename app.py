@@ -18,6 +18,8 @@ from model.picture_requests import bare_request, is_more_request
 from model.context import answer_from_article, remember_from_question, resolve
 from model import feedback, speech
 from model.normalize import normalize
+from model.code_explainer import explain as explain_code, extract_code
+from model.intents import looks_like_long_text, upcoming_content
 
 st.set_page_config(page_title="ShivAI", page_icon="🤖", layout="centered")
 
@@ -151,7 +153,11 @@ BADGES = {
     "web-images": ("b-web", "🖼️ Openverse / Wikimedia Commons"),
     "weather": ("b-web", "🌦️ Open-Meteo"),
     "dictionary": ("b-web", "📖 Free Dictionary"),
+    "code": ("b-skill", "💻 Code explainer"),
 }
+CODE_FILE_LANGUAGES = {"py": "python", "js": "javascript", "ts": "javascript", "java": "java",
+                       "c": "c", "cpp": "c", "h": "c", "cs": "csharp", "sql": "sql",
+                       "html": "html", "css": "css"}
 FILE_TYPES = sorted(DOCUMENT_EXTENSIONS | IMAGE_EXTENSIONS)
 IMAGE_WORDS = ("image", "picture", "photo", "pic", "colour", "color", "screenshot")
 
@@ -168,6 +174,7 @@ state.setdefault("last_images", None)  # (topic, count, page) for "more photos"
 state.setdefault("last_answer", None)  # "wiki" | "images": what a plain "more" continues
 state.setdefault("entity", None)       # what we're talking about, for "he", "it", "his"...
 state.setdefault("entity_article", None)  # (title, url) when the entity has a Wikipedia article
+state.setdefault("awaiting", None)     # "code" | "text" after "I will give you some code"
 
 MORE_REQUEST = (r"^(tell me more|more|show me more|show more|more please|more details|more info|"
                 r"go on|continue|explain more|elaborate|another one|next)\W*$")
@@ -298,6 +305,19 @@ def wikipedia_answer(question):
     return text, "wikipedia", images
 
 
+def summarize_pasted_text(text):
+    """Treat pasted text like an uploaded file: summary now, questions later."""
+    state.pasted_count = state.get("pasted_count", 0) + 1
+    name = f"Pasted text {state.pasted_count}.txt"
+    try:
+        document = Document(name, text.encode("utf-8"))
+    except ValueError:
+        return None
+    state.documents[name] = document
+    state.last_kind = "document"
+    return document.overview(), f"file:{name}", []
+
+
 def follow_up_from_article():
     """Answer the current follow-up from the remembered article, or None."""
     title, url = state.entity_article
@@ -313,8 +333,36 @@ def get_answer(question):
     """Returns (text, source, web_images)."""
     online = state.get("use_internet", True)
 
+    # Pasted code is checked on the raw text, before chat-speak normalization
+    # (which would turn a variable called "u" into "you")
+    code, language = extract_code(question)
+    if code:
+        state.awaiting = None
+        return explain_code(code, language), "code", []
+
+    # The previous message announced what's coming ("I will give you some code")
+    awaiting, state.awaiting = state.awaiting, None
+    if awaiting in ("code", "text") and len(question.strip()) >= 30:
+        if awaiting == "code" and "\n" in question.strip():
+            return explain_code(question, "python"), "code", []
+        summary = summarize_pasted_text(question)
+        if summary:
+            return summary
+
+    if looks_like_long_text(question):
+        summary = summarize_pasted_text(question)
+        if summary:
+            return summary
+
     # Chat-speak to plain English: "how r u" -> "how are you", "hik" -> "hi"
     question = normalize(question)
+
+    # "explain me the code which I will give you" -> ask them to paste it
+    upcoming = upcoming_content(question)
+    if upcoming:
+        kind, reply = upcoming
+        state.awaiting = kind if kind in ("code", "text") else None
+        return reply, None, []
 
     skill = skill_answer(question)
     if skill:
@@ -408,7 +456,11 @@ def add_files(files):
                 state.documents[file.name] = Document(file.name, data)
                 state.last_kind = "document"
                 attachments.append({"name": file.name, "kind": "document"})
-                overviews.append(state.documents[file.name].overview())
+                if ext in CODE_FILE_LANGUAGES:   # code files get a walkthrough
+                    overviews.append(f"**{file.name}**\n\n" + explain_code(
+                        data.decode("utf-8", errors="replace"), CODE_FILE_LANGUAGES[ext]))
+                else:
+                    overviews.append(state.documents[file.name].overview())
         except Exception as error:
             attachments.append({"name": file.name, "kind": "error"})
             overviews.append(f"⚠️ I couldn't read **{file.name}**: {error}")
@@ -599,7 +651,7 @@ with st.sidebar:
         for key in ("messages", "documents", "images"):
             state[key] = [] if key == "messages" else {}
         for key in ("last_kind", "last_wiki", "last_images", "last_answer",
-                    "entity", "entity_article"):
+                    "entity", "entity_article", "awaiting"):
             state[key] = None
         st.rerun()
 
