@@ -7,3 +7,4 @@ python-docx==1.2.0
 requests==2.34.2
 vosk==0.3.45
 numpy==2.5.5
+pg8000==1.31.2

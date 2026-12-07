@@ -20,6 +20,7 @@ from model import feedback, speech
 from model.normalize import normalize
 from model.code_explainer import explain as explain_code, extract_code
 from model.intents import looks_like_long_text, upcoming_content
+from account_ui import render_account_sidebar, render_chat_list, reset_chat, save_message
 
 st.set_page_config(page_title="ShivAI", page_icon="🤖", layout="centered")
 
@@ -175,6 +176,8 @@ state.setdefault("last_answer", None)  # "wiki" | "images": what a plain "more" 
 state.setdefault("entity", None)       # what we're talking about, for "he", "it", "his"...
 state.setdefault("entity_article", None)  # (title, url) when the entity has a Wikipedia article
 state.setdefault("awaiting", None)     # "code" | "text" after "I will give you some code"
+state.setdefault("user", None)         # logged-in account (None = guest)
+state.setdefault("conversation_id", None)  # saved chat being continued
 
 MORE_REQUEST = (r"^(tell me more|more|show me more|show more|more please|more details|more info|"
                 r"go on|continue|explain more|elaborate|another one|next)\W*$")
@@ -504,14 +507,15 @@ def speak(markdown_text):
 
 
 def render_attachments(attachments):
-    images = [a for a in attachments if a["kind"] == "image"]
-    others = [a for a in attachments if a["kind"] != "image"]
+    # Images reopened from saved chats have no picture data, only a name
+    images = [a for a in attachments if a["kind"] == "image" and a.get("data")]
+    others = [a for a in attachments if a not in images]
     if images:
         cols = st.columns(min(len(images), 3))
         for col, image in zip(cols * 10, images):
             col.image(image["data"], caption=image["name"], width="stretch")
     if others:
-        icon = {"document": "📄", "error": "⚠️"}
+        icon = {"document": "📄", "error": "⚠️", "image": "🖼️"}
         st.markdown("".join(f'<span class="chip">{icon[a["kind"]]} {a["name"]}</span>'
                             for a in others), unsafe_allow_html=True)
 
@@ -647,12 +651,10 @@ with st.sidebar:
     st.markdown('<div class="side-brand">🤖 <span>ShivAI</span></div>', unsafe_allow_html=True)
     st.caption("A chatbot built from scratch. No API keys.")
 
+    chat_list_slot = render_account_sidebar()
+
     if st.button("✨  New chat", width="stretch", type="primary"):
-        for key in ("messages", "documents", "images"):
-            state[key] = [] if key == "messages" else {}
-        for key in ("last_kind", "last_wiki", "last_images", "last_answer",
-                    "entity", "entity_article", "awaiting"):
-            state[key] = None
+        reset_chat()
         st.rerun()
 
     if state.entity:
@@ -802,6 +804,7 @@ if prompt or files:
     user_message = {"role": "user", "content": prompt, "attachments": attachments,
                     "voice": spoken}
     state.messages.append(user_message)
+    save_message(user_message)
     render_message(user_message)
 
     web_images = []
@@ -817,7 +820,11 @@ if prompt or files:
     assistant_message = {"role": "assistant", "content": reply, "source": source,
                          "web_images": web_images, "question": prompt}
     state.messages.append(assistant_message)
+    save_message(assistant_message)
     render_message(assistant_message, animate=True, index=len(state.messages) - 1)
 
     if state.get("read_aloud"):
         speak(reply)
+
+# Saved chats are listed last, so a chat started on this page is included
+render_chat_list(chat_list_slot)

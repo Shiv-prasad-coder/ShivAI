@@ -28,3 +28,6 @@ feedback/
 
 # Speech model (downloaded automatically on first voice use)
 models/
+
+# Local database (accounts and chat history)
+data/

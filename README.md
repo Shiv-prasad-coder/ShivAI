@@ -12,6 +12,31 @@ A chatbot built from scratch, without any external AI service or API key.
 - **Voice:** speak questions (offline speech recognition with [Vosk](https://alphacephei.com/vosk/); the ~40 MB model downloads on first use) and have answers read aloud by the browser.
 - **Neural model:** a small GPT-style Transformer trained from scratch in PyTorch (`model/`). It is experimental; the chat app does not depend on it.
 
+## Accounts and saved chats
+
+Login is optional: guests can chat, and logged-in users get their chats saved
+(sidebar → **💬 Your chats**). Passwords are stored only as salted PBKDF2 hashes;
+five wrong passwords lock an account for 15 minutes.
+
+- **On your PC** accounts are stored in `data/shivai.db` (SQLite, created automatically).
+- **Online**, Streamlit Cloud deletes local files on every restart, so use a free
+  Postgres database ([Neon](https://neon.tech) or [Supabase](https://supabase.com)):
+  create a project, copy its connection string, and add it in your app's
+  **Settings → Secrets**:
+
+  ```toml
+  DATABASE_URL = "postgresql://user:password@host/dbname?sslmode=require"
+  ```
+
+## Tests
+
+```powershell
+venv\Scripts\python -m unittest test_auth test_auth_ui   # accounts, login, sign-up, chat history
+venv\Scripts\python test_picture_requests.py
+venv\Scripts\python test_normalize.py
+venv\Scripts\python test_code_explainer.py
+```
+
 ## Run locally
 
 ```powershell
