@@ -8,8 +8,9 @@ import re
 import streamlit as st
 
 from model import auth
-from model.auth import AuthError
+from model.auth import AuthError, EmailNotVerified
 from model.database import get_database
+from model.mailer import EmailError, get_mailer
 
 PASSWORD_HELP = ("At least 8 characters, with a letter and a number. "
                  "Not a common password, and not containing your username.")
@@ -96,6 +97,13 @@ def open_conversation(conversation_id):
 
 
 # ----------------------------------------------------------- login window --
+#
+# The window has steps, kept in st.session_state.auth_flow:
+#   None                               -> tabs: Log in / Sign up / Forgot password
+#   {"step": "verify", "user_id", ...} -> enter the code sent to the email
+#   {"step": "add_email", "user_id"}   -> older account without email: add one
+#   {"step": "reset", "identifier"}    -> enter the reset code and a new password
+# The window stays open across reruns while st.session_state.auth_open is True.
 
 def _logged_in(user):
     st.session_state.user = {"id": user.id, "username": user.username,
@@ -103,7 +111,186 @@ def _logged_in(user):
     _save_guest_chat_to_account()
 
 
-@st.dialog("Welcome to ShivAI 👋")
+def _finish(user, notice):
+    _logged_in(user)
+    st.session_state.auth_notice = notice
+    st.session_state.auth_flow = None
+    st.session_state.auth_open = False
+    st.rerun()
+
+
+def _go(flow, message=None, level="info"):
+    """Move the window to another step (and show a message there)."""
+    st.session_state.auth_flow = flow
+    st.session_state.auth_message = (level, message) if message else None
+    st.rerun()
+
+
+def _close_window():
+    st.session_state.auth_open = False
+    st.session_state.auth_flow = None
+    st.session_state.auth_message = None
+
+
+def mask_email(email):
+    """shiv.prasad@example.com -> s*********d@example.com"""
+    if not email or "@" not in email:
+        return email or ""
+    name, domain = email.split("@", 1)
+    hidden = name[0] + "*" * max(len(name) - 2, 1) + (name[-1] if len(name) > 1 else "")
+    return f"{hidden}@{domain}"
+
+
+def _send(db, mailer, user_id, purpose):
+    """Send a code; returns (level, message) describing what happened."""
+    try:
+        code = auth.send_code(db, mailer, user_id, purpose)
+    except (AuthError, EmailError) as error:
+        return "error", str(error)
+    if code:  # test mode only
+        return "dev", code
+    return "success", "We've sent you a new 6-digit code."
+
+
+def _dev_code(mailer):
+    """In test mode, the code that would have been emailed (else None)."""
+    if getattr(mailer, "dev_mode", False) and mailer.outbox:
+        match = re.search(r"\b(\d{6})\b", mailer.outbox[-1]["text"])
+        return match.group(1) if match else None
+    return None
+
+
+def _show_message():
+    message = st.session_state.get("auth_message")
+    if not message:
+        return
+    level, text = message
+    if level == "dev":
+        st.info(f"🧪 **Test mode** (no email is sent). Your code is **{text}**.")
+    else:
+        getattr(st, level)(text)
+
+
+def _verify_step(db, mailer, flow):
+    st.markdown("### 📧 Check your email")
+    st.markdown(f"We sent a 6-digit code to **{mask_email(flow['email'])}**. "
+                f"It expires in {auth.CODE_MINUTES} minutes.")
+    _show_message()
+    with st.form("verify-form", border=False):
+        code = st.text_input("Verification code", key="verify-code", max_chars=9,
+                             placeholder="123456", autocomplete="one-time-code")
+        if st.form_submit_button("Verify email", type="primary", width="stretch"):
+            try:
+                user = auth.verify_email(db, flow["user_id"], code)
+            except AuthError as error:
+                st.error(str(error))
+            else:
+                _finish(user, flow.get("notice", "signup"))
+    c1, c2 = st.columns(2)
+    if c1.button("Resend code", key="verify-resend", width="stretch"):
+        level, text = _send(db, mailer, flow["user_id"], "verify")
+        _go(flow, text, level)
+    if c2.button("Back", key="verify-back", width="stretch"):
+        _go(None)
+    st.caption("Can't find it? Check your spam folder.")
+
+
+def _add_email_step(db, mailer, flow):
+    st.markdown("### 📧 Add your email")
+    st.markdown("Your account was created before emails were required. Add your email "
+                "address and we'll send you a code to verify it.")
+    _show_message()
+    with st.form("add-email-form", border=False):
+        email = st.text_input("Email", key="add-email", autocomplete="email")
+        if st.form_submit_button("Send code", type="primary", width="stretch"):
+            try:
+                email = auth.set_email(db, flow["user_id"], email)
+            except AuthError as error:
+                st.error(str(error))
+            else:
+                level, text = _send(db, mailer, flow["user_id"], "verify")
+                _go({"step": "verify", "user_id": flow["user_id"], "email": email,
+                     "notice": "login"}, text, level)
+    if st.button("Back", key="add-email-back"):
+        _go(None)
+
+
+def _reset_step(db, mailer, flow):
+    st.markdown("### 🔑 Reset your password")
+    _show_message()
+    with st.form("reset-form", border=False):
+        code = st.text_input("Code from the email", key="reset-code", max_chars=9,
+                             placeholder="123456", autocomplete="one-time-code")
+        new = st.text_input("New password", type="password", key="reset-password",
+                            help=PASSWORD_HELP, autocomplete="new-password")
+        confirm = st.text_input("Confirm new password", type="password", key="reset-confirm",
+                                autocomplete="new-password")
+        st.caption(PASSWORD_HELP)
+        if st.form_submit_button("Set new password", type="primary", width="stretch"):
+            try:
+                user = auth.reset_password(db, flow["identifier"], code, new, confirm)
+            except AuthError as error:
+                st.error(str(error))
+            else:
+                _finish(user, "reset")
+    c1, c2 = st.columns(2)
+    if c1.button("Send a new code", key="reset-resend", width="stretch"):
+        before = len(getattr(mailer, "outbox", []))
+        sent = auth.request_password_reset(db, mailer, flow["identifier"])
+        code = _dev_code(mailer) if len(getattr(mailer, "outbox", [])) > before else None
+        _go(flow, code or sent, "dev" if code else "info")
+    if c2.button("Back", key="reset-back", width="stretch"):
+        _go(None)
+
+
+def _login(db, mailer, identifier, password):
+    try:
+        user = auth.log_in(db, identifier, password)
+    except EmailNotVerified as pending:
+        user = pending.user
+        if not user.email:
+            _go({"step": "add_email", "user_id": user.id})
+        level, text = _send(db, mailer, user.id, "verify")
+        if level == "error" and "wait" in text:
+            level, text = "info", "We sent you a code a moment ago. Check your email."
+        _go({"step": "verify", "user_id": user.id, "email": user.email, "notice": "login"},
+            text if level != "success" else "Please verify your email to finish logging in. "
+                                            "We've sent you a 6-digit code.", level)
+    except AuthError as error:
+        st.error(str(error))
+    else:
+        _finish(user, "login")
+
+
+def _sign_up(db, mailer, username, email, password, confirm):
+    if not mailer.configured:
+        st.error("Sign-up is unavailable until email is set up on this site.")
+        return
+    try:
+        user = auth.sign_up(db, username, password, confirm, email)
+    except AuthError as error:
+        st.error(str(error))
+        return
+    level, text = _send(db, mailer, user.id, "verify")
+    _go({"step": "verify", "user_id": user.id, "email": user.email, "notice": "signup"},
+        None if level == "success" else text, level)
+
+
+def _forgot(db, mailer, identifier):
+    if not mailer.configured:
+        st.error("Password reset is unavailable until email is set up on this site.")
+        return
+    before = len(getattr(mailer, "outbox", []))
+    try:
+        sent = auth.request_password_reset(db, mailer, identifier)
+    except AuthError as error:
+        st.error(str(error))
+        return
+    code = _dev_code(mailer) if len(getattr(mailer, "outbox", [])) > before else None
+    _go({"step": "reset", "identifier": identifier.strip()}, code or sent, "dev" if code else "info")
+
+
+@st.dialog("Welcome to ShivAI 👋", on_dismiss=_close_window)
 def auth_dialog():
     db = database()
     if db is None:
@@ -113,8 +300,19 @@ def auth_dialog():
             st.caption(f"Details: `{st.session_state.database_error}`")
         return
 
+    mailer = get_mailer()
+    flow = st.session_state.get("auth_flow")
+    steps = {"verify": _verify_step, "add_email": _add_email_step, "reset": _reset_step}
+    if flow and flow.get("step") in steps:
+        steps[flow["step"]](db, mailer, flow)
+        return
+
     st.caption("Log in to save your chats. You can also keep chatting as a guest.")
-    login_tab, signup_tab = st.tabs(["🔐 Log in", "✨ Sign up"])
+    _show_message()
+    if not mailer.configured:
+        st.warning("Email isn't set up on this site yet, so new accounts and password "
+                   "resets are temporarily unavailable.")
+    login_tab, signup_tab, forgot_tab = st.tabs(["🔐 Log in", "✨ Sign up", "🔑 Forgot password"])
 
     with login_tab:
         with st.form("login-form", border=False):
@@ -123,32 +321,30 @@ def auth_dialog():
             password = st.text_input("Password", type="password", key="login-password",
                                      autocomplete="current-password")
             if st.form_submit_button("Log in", type="primary", width="stretch"):
-                try:
-                    _logged_in(auth.log_in(db, identifier, password))
-                    st.session_state.auth_notice = "login"
-                    st.rerun()
-                except AuthError as error:
-                    st.error(str(error))
+                _login(db, mailer, identifier, password)
 
     with signup_tab:
         with st.form("signup-form", border=False):
             username = st.text_input("Username", key="signup-username", max_chars=20,
                                      help="3–20 characters: letters, numbers and _. Starts with a letter.",
                                      autocomplete="username")
-            email = st.text_input("Email (optional)", key="signup-email", autocomplete="email",
-                                  help="Lets you log in with your email too.")
+            email = st.text_input("Email", key="signup-email", autocomplete="email",
+                                  help="We'll send a 6-digit code to verify it. "
+                                       "You can also log in with it.")
             new_password = st.text_input("Password", type="password", key="signup-password",
                                          help=PASSWORD_HELP, autocomplete="new-password")
             confirm = st.text_input("Confirm password", type="password", key="signup-confirm",
                                     autocomplete="new-password")
             st.caption(PASSWORD_HELP)
             if st.form_submit_button("Create account", type="primary", width="stretch"):
-                try:
-                    _logged_in(auth.sign_up(db, username, new_password, confirm, email))
-                    st.session_state.auth_notice = "signup"
-                    st.rerun()
-                except AuthError as error:
-                    st.error(str(error))
+                _sign_up(db, mailer, username, email, new_password, confirm)
+
+    with forgot_tab:
+        st.caption("Enter your username or email and we'll email you a code to set a new password.")
+        with st.form("forgot-form", border=False):
+            who = st.text_input("Username or email", key="forgot-identifier", autocomplete="username")
+            if st.form_submit_button("Send reset code", type="primary", width="stretch"):
+                _forgot(db, mailer, who)
 
 
 # ---------------------------------------------------------------- sidebar --
@@ -162,12 +358,20 @@ def render_account_sidebar():
 
     notice = state.pop("auth_notice", None)
     if notice and user:
-        st.toast(f"{'Welcome' if notice == 'signup' else 'Welcome back'}, "
-                 f"{user['display_name']}! Your chats will be saved.", icon="✅")
+        messages = {
+            "signup": f"Email verified. Welcome, {user['display_name']}! Your chats will be saved.",
+            "login": f"Welcome back, {user['display_name']}! Your chats will be saved.",
+            "reset": f"Password changed. You're logged in, {user['display_name']}.",
+        }
+        st.toast(messages.get(notice, messages["login"]), icon="✅")
 
     if not user:
         st.markdown("👤 **Guest**")
         if st.button("🔐  Log in / Sign up", width="stretch", key="open-auth"):
+            state.auth_open = True
+            state.auth_flow = None
+            state.auth_message = None
+        if state.get("auth_open"):
             auth_dialog()
         st.caption("Guests can chat freely. Log in to save your chats.")
         if state.get("database_error"):

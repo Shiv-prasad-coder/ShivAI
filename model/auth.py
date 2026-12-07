@@ -31,6 +31,15 @@ COMMON_PASSWORDS = {
 WRONG_LOGIN = "Incorrect username/email or password."
 
 
+CODE_MINUTES = 10              # codes expire after this long
+CODE_MAX_ATTEMPTS = 5          # wrong guesses allowed per code
+CODE_COOLDOWN_SECONDS = 60     # wait between "send me a code" requests
+CODES_PER_HOUR = 5             # max codes sent to one account per hour
+BAD_CODE = "That code is incorrect or has expired. Check the email or request a new code."
+RESET_SENT = ("If an account with that username or email exists, we've sent a 6-digit "
+              "code to its email address.")
+
+
 class AuthError(ValueError):
     """A sign-up or login problem, with a message safe to show the user."""
 
@@ -41,6 +50,15 @@ class User:
     username: str
     display_name: str
     email: str | None
+    email_verified: bool = False
+
+
+class EmailNotVerified(AuthError):
+    """Correct password, but the email address hasn't been verified yet."""
+
+    def __init__(self, user):
+        super().__init__("Please verify your email address to continue.")
+        self.user = user
 
 
 # ------------------------------------------------------------- passwords --
@@ -81,10 +99,12 @@ def validate_username(username):
     return name
 
 
-def validate_email(email):
+def validate_email(email, required=False):
     email = (email or "").strip()
     if not email:
-        return None  # email is optional
+        if required:
+            raise AuthError("Please enter your email address. We'll send you a code to verify it.")
+        return None
     if len(email) > 254 or not EMAIL_RULE.match(email):
         raise AuthError("Please enter a valid email address, like name@example.com.")
     return email.lower()
@@ -114,14 +134,15 @@ def validate_password(password, username="", confirm=None):
 
 def _user(row):
     return User(id=row["id"], username=row["username"], display_name=row["display_name"],
-                email=row["email"])
+                email=row["email"], email_verified=bool(row.get("email_verified")))
 
 
 def sign_up(db, username, password, confirm=None, email=None):
-    """Create an account. Returns the new User or raises AuthError."""
+    """Create an account (email not yet verified). Returns the new User or raises
+    AuthError. Send the verification code with send_code(..., "verify")."""
     display_name = validate_username(username)
     username = display_name.lower()
-    email = validate_email(email)
+    email = validate_email(email, required=True)
     validate_password(password, username, confirm)
 
     if db.query_one("SELECT id FROM users WHERE username = ?", (username,)):
@@ -177,7 +198,10 @@ def log_in(db, identifier, password, now=None):
 
     db.execute("UPDATE users SET failed_attempts = 0, locked_until = NULL, last_login = ? "
                "WHERE id = ?", (now.isoformat(timespec="seconds"), row["id"]))
-    return _user(row)
+    user = _user(row)
+    if not user.email_verified:
+        raise EmailNotVerified(user)  # password was right; only verification is missing
+    return user
 
 
 def change_password(db, user_id, current_password, new_password, confirm=None):
@@ -204,4 +228,138 @@ def delete_account(db, user_id, password):
     for conversation in conversations:
         db.execute("DELETE FROM messages WHERE conversation_id = ?", (conversation["id"],))
     db.execute("DELETE FROM conversations WHERE user_id = ?", (user_id,))
+    db.execute("DELETE FROM email_codes WHERE user_id = ?", (user_id,))
     db.execute("DELETE FROM users WHERE id = ?", (user_id,))
+
+
+# ----------------------------------------------------------- email codes --
+
+def _code_hash(user_id, purpose, code):
+    return hashlib.sha256(f"{user_id}:{purpose}:{code}".encode("utf-8")).hexdigest()
+
+
+def _clean_code(code):
+    return re.sub(r"[\s-]", "", code or "")
+
+
+def _now(now):
+    return now or datetime.now(timezone.utc)
+
+
+def _iso(moment):
+    """One fixed format, so stored times compare correctly as text."""
+    return moment.astimezone(timezone.utc).isoformat(timespec="microseconds")
+
+
+def send_code(db, mailer, user_id, purpose, now=None):
+    """Email a new 6-digit code ("verify" or "reset"). Older codes for the same
+    purpose stop working. Raises AuthError if requested too often."""
+    from model.mailer import code_email
+
+    now = _now(now)
+    row = db.query_one("SELECT * FROM users WHERE id = ?", (user_id,))
+    if row is None or not row["email"]:
+        raise AuthError("This account has no email address.")
+
+    recent = db.query("SELECT created_at, purpose FROM email_codes WHERE user_id = ? "
+                      "AND created_at > ? ORDER BY id DESC", (user_id, _iso(now - timedelta(hours=1))))
+    # The wait applies per kind of code (verifying and then resetting right away
+    # is fine); the hourly limit counts all codes.
+    same_kind = [r for r in recent if r["purpose"] == purpose]
+    if same_kind:
+        waited = (now - datetime.fromisoformat(same_kind[0]["created_at"])).total_seconds()
+        if waited < CODE_COOLDOWN_SECONDS:
+            seconds = int(CODE_COOLDOWN_SECONDS - waited) + 1
+            raise AuthError(f"Please wait {seconds} seconds before requesting another code.")
+    if len(recent) >= CODES_PER_HOUR:
+        raise AuthError("Too many codes requested. Please try again in an hour.")
+
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    db.execute("UPDATE email_codes SET used_at = ? WHERE user_id = ? AND purpose = ? AND used_at IS NULL",
+               (_iso(now), user_id, purpose))
+    db.execute("INSERT INTO email_codes (user_id, purpose, code_hash, created_at, expires_at) "
+               "VALUES (?, ?, ?, ?, ?)",
+               (user_id, purpose, _code_hash(user_id, purpose, code), _iso(now),
+                _iso(now + timedelta(minutes=CODE_MINUTES))))
+
+    subject, text, html = code_email(code, purpose, CODE_MINUTES)
+    mailer.send(row["email"], subject, text, html)
+    return code if getattr(mailer, "dev_mode", False) else None
+
+
+def _use_code(db, user_id, purpose, code, now):
+    """Check a code; marks it used on success. Raises AuthError(BAD_CODE) otherwise."""
+    code = _clean_code(code)
+    entry = db.query_one("SELECT * FROM email_codes WHERE user_id = ? AND purpose = ? "
+                         "AND used_at IS NULL ORDER BY id DESC LIMIT 1", (user_id, purpose))
+    if entry is None or now >= datetime.fromisoformat(entry["expires_at"]):
+        raise AuthError(BAD_CODE)
+    if entry["attempts"] >= CODE_MAX_ATTEMPTS:
+        raise AuthError("Too many wrong codes. Please request a new code.")
+    if not re.fullmatch(r"\d{6}", code) or not hmac.compare_digest(
+            entry["code_hash"], _code_hash(user_id, purpose, code)):
+        attempts = entry["attempts"] + 1
+        db.execute("UPDATE email_codes SET attempts = ? WHERE id = ?", (attempts, entry["id"]))
+        if attempts >= CODE_MAX_ATTEMPTS:
+            raise AuthError("Too many wrong codes. Please request a new code.")
+        raise AuthError(BAD_CODE)
+    db.execute("UPDATE email_codes SET used_at = ? WHERE id = ?", (_iso(now), entry["id"]))
+
+
+def verify_email(db, user_id, code, now=None):
+    """Confirm the emailed code. Returns the (now verified) User."""
+    now = _now(now)
+    _use_code(db, user_id, "verify", code, now)
+    db.execute("UPDATE users SET email_verified = 1 WHERE id = ?", (user_id,))
+    return _user(db.query_one("SELECT * FROM users WHERE id = ?", (user_id,)))
+
+
+def set_email(db, user_id, email):
+    """Add or change the email of an unverified account (e.g. older accounts
+    created when email was optional). The new address must then be verified."""
+    email = validate_email(email, required=True)
+    other = db.query_one("SELECT id FROM users WHERE email = ? AND id <> ?", (email, user_id))
+    if other:
+        raise AuthError("An account with that email already exists.")
+    db.execute("UPDATE users SET email = ?, email_verified = 0 WHERE id = ?", (email, user_id))
+    db.execute("UPDATE email_codes SET used_at = ? WHERE user_id = ? AND purpose = 'verify' "
+               "AND used_at IS NULL", (now_iso(), user_id))
+    return email
+
+
+def _find_account(db, identifier):
+    identifier = (identifier or "").strip().lower()
+    if not identifier:
+        return None
+    column = "email" if "@" in identifier else "username"
+    return db.query_one(f"SELECT * FROM users WHERE {column} = ?", (identifier,))
+
+
+def request_password_reset(db, mailer, identifier, now=None):
+    """Email a reset code if the account exists. Always returns RESET_SENT, so
+    the answer never reveals whether an account exists."""
+    if not (identifier or "").strip():
+        raise AuthError("Please enter your username or email.")
+    row = _find_account(db, identifier)
+    if row and row["email"]:
+        try:
+            send_code(db, mailer, row["id"], "reset", now)
+        except AuthError:
+            pass  # too many requests: stay silent rather than reveal the account
+    return RESET_SENT
+
+
+def reset_password(db, identifier, code, new_password, confirm=None, now=None):
+    """Set a new password using an emailed reset code. Returns the User."""
+    now = _now(now)
+    row = _find_account(db, identifier)
+    if row is None:
+        raise AuthError(BAD_CODE)
+    # Check the new password first, so a typo there doesn't use up code attempts
+    validate_password(new_password, row["username"], confirm)
+    _use_code(db, row["id"], "reset", code, now)
+    db.execute("UPDATE users SET password_hash = ?, failed_attempts = 0, locked_until = NULL, "
+               "email_verified = 1 WHERE id = ?", (hash_password(new_password), row["id"]))
+    db.execute("UPDATE email_codes SET used_at = ? WHERE user_id = ? AND used_at IS NULL",
+               (_iso(now), row["id"]))
+    return _user(db.query_one("SELECT * FROM users WHERE id = ?", (row["id"],)))

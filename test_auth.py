@@ -8,10 +8,25 @@ import unittest
 from datetime import datetime, timedelta, timezone
 
 from model import auth
-from model.auth import AuthError, change_password, delete_account, log_in, sign_up
+import re
+
+from model.auth import AuthError, change_password, delete_account, log_in
+from model.auth import sign_up as real_sign_up
 from model.database import Database
 
 GOOD_PASSWORD = "Sunrise2026"
+
+
+def sign_up(db, username, password, confirm=None, email=None, verified=True):
+    """Test helper: sign up with a made-up email, already verified (verification
+    itself is tested in test_email_codes.py)."""
+    if email is None:
+        email = f"{re.sub(r'[^a-z0-9]', '', str(username).lower()) or 'user'}@example.com"
+    user = real_sign_up(db, username, password, confirm, email)
+    if verified:
+        db.execute("UPDATE users SET email_verified = 1 WHERE id = ?", (user.id,))
+        user.email_verified = True
+    return user
 
 
 def fresh_db():
@@ -136,8 +151,16 @@ class SignUpTests(unittest.TestCase):
         self.assertTrue(row["password_hash"].startswith("pbkdf2_sha256$"))
         self.assertNotIn(GOOD_PASSWORD, row["password_hash"])
 
-    def test_sign_up_without_email(self):
-        self.assertIsNone(sign_up(self.db, "shiv", GOOD_PASSWORD).email)
+    def test_email_is_required(self):
+        for email in ["", "   ", None]:
+            with self.subTest(email=email), self.assertRaisesRegex(AuthError, "enter your email"):
+                real_sign_up(self.db, "shiv", GOOD_PASSWORD, GOOD_PASSWORD, email)
+
+    def test_new_accounts_start_unverified(self):
+        user = real_sign_up(self.db, "shiv", GOOD_PASSWORD, email="shiv@example.com")
+        self.assertFalse(user.email_verified)
+        row = self.db.query_one("SELECT email_verified FROM users WHERE id = ?", (user.id,))
+        self.assertEqual(row["email_verified"], 0)
 
     def test_duplicate_username_is_rejected_case_insensitively(self):
         sign_up(self.db, "shiv", GOOD_PASSWORD)
@@ -150,10 +173,10 @@ class SignUpTests(unittest.TestCase):
         with self.assertRaisesRegex(AuthError, "email already exists"):
             sign_up(self.db, "other", GOOD_PASSWORD, email="SHIV@example.com")
 
-    def test_many_users_without_email(self):
-        sign_up(self.db, "first", GOOD_PASSWORD)
-        sign_up(self.db, "second", GOOD_PASSWORD)  # two NULL emails are allowed
-        self.assertEqual(len(self.db.query("SELECT id FROM users")), 2)
+    def test_each_account_needs_its_own_email(self):
+        sign_up(self.db, "first", GOOD_PASSWORD, email="same@example.com")
+        with self.assertRaisesRegex(AuthError, "email already exists"):
+            sign_up(self.db, "second", GOOD_PASSWORD, email="same@example.com")
 
     def test_invalid_input_creates_nothing(self):
         for args in [("ab", GOOD_PASSWORD), ("shiv", "short1"), ("shiv", GOOD_PASSWORD, "different1")]:
@@ -415,6 +438,9 @@ class _PostgresLikeConnection:
             def execute(self, sql, params=()):
                 # SQLite needs this spelling for an auto-increment id
                 sql = sql.replace("SERIAL PRIMARY KEY", "INTEGER PRIMARY KEY AUTOINCREMENT")
+                # Postgres' column catalog -> SQLite's equivalent
+                sql = sql.replace("SELECT column_name AS name FROM information_schema.columns "
+                                  "WHERE table_name = %s", "SELECT name FROM pragma_table_info(%s)")
                 super().execute(sql, params)
 
         return Cursor(connection.cursor())

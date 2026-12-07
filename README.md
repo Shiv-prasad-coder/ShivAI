@@ -28,6 +28,31 @@ five wrong passwords lock an account for 15 minutes.
   DATABASE_URL = "postgresql://user:password@host/dbname?sslmode=require"
   ```
 
+### Email (verification codes and forgot password)
+
+Sign-up needs a verified email, and "Forgot password" emails a 6-digit code.
+ShivAI sends these through Gmail:
+
+1. On the Gmail account that will send the emails, turn on **2-Step Verification**
+   (myaccount.google.com → Security).
+2. Create an **App Password** (myaccount.google.com/apppasswords), name it "ShivAI",
+   and copy the 16-letter password.
+3. Add to Streamlit secrets (and to `.streamlit/secrets.toml` on your PC):
+
+   ```toml
+   SMTP_USER = "yourname@gmail.com"
+   SMTP_PASSWORD = "abcd efgh ijkl mnop"
+   ```
+
+To try things on your PC without sending email, put `EMAIL_DEV_MODE = true` in
+`.streamlit/secrets.toml`: codes are then shown on screen. **Never** set it on the
+public site.
+
+Codes expire after 10 minutes, allow 5 wrong tries, can be re-sent after 60 seconds
+(at most 5 per hour), and are stored only as hashes. "Forgot password" never reveals
+whether an account exists. Accounts created before email was required are asked to
+add and verify an email at their next login.
+
 ## Tests
 
 ```powershell

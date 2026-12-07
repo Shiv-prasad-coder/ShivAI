@@ -28,8 +28,20 @@ SCHEMA = [
         created_at TEXT NOT NULL,
         last_login TEXT,
         failed_attempts INTEGER NOT NULL DEFAULT 0,
-        locked_until TEXT
+        locked_until TEXT,
+        email_verified INTEGER NOT NULL DEFAULT 0
     )""",
+    """CREATE TABLE IF NOT EXISTS email_codes (
+        id {id_type},
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        purpose TEXT NOT NULL,
+        code_hash TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        used_at TEXT
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_email_codes_user ON email_codes(user_id, purpose, id)",
     """CREATE TABLE IF NOT EXISTS conversations (
         id {id_type},
         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -76,8 +88,22 @@ class Database:
             self._connection.execute("PRAGMA foreign_keys = ON")
             id_type = "INTEGER PRIMARY KEY AUTOINCREMENT"
 
-        for statement in SCHEMA:
+        # Upgrade databases created before a column existed (CREATE TABLE IF NOT
+        # EXISTS doesn't add new columns to an existing table)
+        for statement in SCHEMA[:1]:
             self.execute(statement.format(id_type=id_type))
+        self._ensure_column("users", "email_verified", "INTEGER NOT NULL DEFAULT 0")
+        for statement in SCHEMA[1:]:
+            self.execute(statement.format(id_type=id_type))
+
+    def _ensure_column(self, table, column, definition):
+        if self.kind == "postgres":
+            rows = self.query("SELECT column_name AS name FROM information_schema.columns "
+                              "WHERE table_name = ?", (table,))
+        else:
+            rows = self.query(f"PRAGMA table_info({table})")
+        if column not in {row["name"] for row in rows}:
+            self.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
 
     @staticmethod
     def _connect_postgres(url):
