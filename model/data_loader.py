@@ -1,4 +1,5 @@
 
+import os
 import random
 import torch
 
@@ -35,7 +36,19 @@ val_conversations = conversations[split_index:]
 # Create shared tokenizer (larger vocab = more whole-word tokens,
 # which a small model finds much easier to spell correctly)
 TARGET_VOCAB_SIZE = 1500
-tokenizer = Tokenizer(text, target_vocab_size=TARGET_VOCAB_SIZE)
+RESUME_FROM = os.environ.get("SHIVAI_RESUME_FROM")
+
+if RESUME_FROM:
+    # Resuming: reuse the checkpoint's vocabulary (building it takes ~30 minutes)
+    _checkpoint = torch.load(RESUME_FROM, map_location="cpu", weights_only=True)
+    tokenizer = Tokenizer.from_merges(text, _checkpoint["merges"])
+    if tokenizer.vocab_size != _checkpoint["vocab_size"]:
+        raise RuntimeError(
+            "The dataset changed since this checkpoint was trained, so its vocabulary "
+            "no longer fits. Train from scratch instead (without --resume).")
+    del _checkpoint
+else:
+    tokenizer = Tokenizer(text, target_vocab_size=TARGET_VOCAB_SIZE)
 
 assistant_id = tokenizer.special_token_to_id["<|assistant|>"]
 end_id = tokenizer.special_token_to_id["<|end|>"]

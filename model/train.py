@@ -1,23 +1,44 @@
 """Epoch-based ShivAI training with validation-based early stopping.
 
 Run from the project root:
-    python -m model.train
+    python -m model.train            # start from scratch
+    python -m model.train --resume   # continue from shivai_best_model.pth
 
 Uses the existing tokenizer, data loader, and Transformer architecture.
 Saves the best validation checkpoint as shivai_model.pth (the file used by
 model.generate), and preserves the last epoch separately as shivai_last_model.pth.
+
+--resume reuses the checkpoint's vocabulary (skipping the slow tokenizer
+build), continues counting epochs where it stopped, and only overwrites the
+best checkpoint when validation loss beats the saved one.
 """
 
+import argparse
 import math
+import os
 import random
+import re
 import shutil
+from pathlib import Path
 
 import torch
 
-from model.transformer import (
+parser = argparse.ArgumentParser(description="Train the ShivAI model.")
+parser.add_argument("--resume", nargs="?", const="shivai_best_model.pth", default=None,
+                    metavar="CHECKPOINT", help="continue training from a checkpoint "
+                                               "(default: shivai_best_model.pth)")
+parser.add_argument("--start-epoch", type=int, default=None,
+                    help="epoch number to continue from (read from the checkpoint or "
+                         "train_log.txt when not given)")
+ARGS, _ = parser.parse_known_args()
+if ARGS.resume:
+    # Must be set before importing the data loader, which builds the tokenizer
+    os.environ["SHIVAI_RESUME_FROM"] = ARGS.resume
+
+from model.transformer import (  # noqa: E402
     ShivAI, BLOCK_SIZE, BATCH_SIZE, EMBEDDING_SIZE, NUM_HEADS, NUM_LAYERS
 )
-from model.data_loader import train_encoded, val_encoded, tokenizer
+from model.data_loader import train_encoded, val_encoded, tokenizer  # noqa: E402
 
 
 MAX_EPOCHS = 30
@@ -91,9 +112,11 @@ def evaluate(dataset, model):
     return total_loss / total_tokens
 
 
-def checkpoint_payload(model, train_loss, val_loss):
+def checkpoint_payload(model, train_loss, val_loss, epoch=None, optimizer=None):
     return {
         "model_state_dict": model.state_dict(),
+        "epoch": epoch,
+        "optimizer_state_dict": optimizer.state_dict() if optimizer else None,
         "vocab_size": tokenizer.vocab_size,
         "merges": tokenizer.merges,
         "special_tokens": tokenizer.special_tokens,
@@ -108,6 +131,20 @@ def checkpoint_payload(model, train_loss, val_loss):
     }
 
 
+def epoch_from_log(log_path="train_log.txt"):
+    """Last epoch whose checkpoint was saved, read from the training log."""
+    path = Path(log_path)
+    if not path.exists():
+        return None
+    saved = None
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    for line, following in zip(lines, lines[1:] + [""]):
+        match = re.match(r"Epoch (\d+)/", line)
+        if match and "Saved new best" in following:
+            saved = int(match.group(1))
+    return saved
+
+
 def main():
     if not train_encoded or not val_encoded:
         raise RuntimeError("Training or validation dataset is empty.")
@@ -117,6 +154,28 @@ def main():
     scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
         optimizer, mode="min", factor=0.5, patience=1, min_lr=0.00005
     )
+
+    start_epoch = 1
+    best_val = float("inf")
+    if ARGS.resume:
+        checkpoint = torch.load(ARGS.resume, map_location="cpu", weights_only=True)
+        if checkpoint["vocab_size"] != tokenizer.vocab_size:
+            raise RuntimeError("The checkpoint's vocabulary doesn't match the dataset. "
+                               "Train from scratch instead (without --resume).")
+        model.load_state_dict(checkpoint["model_state_dict"])
+        if checkpoint.get("optimizer_state_dict"):
+            optimizer.load_state_dict(checkpoint["optimizer_state_dict"])
+        finished = ARGS.start_epoch or checkpoint.get("epoch") or epoch_from_log()
+        if not finished:
+            raise RuntimeError("Can't tell which epoch the checkpoint is from. "
+                               "Pass it with --start-epoch N.")
+        start_epoch = finished + 1
+        best_val = checkpoint["val_loss"]
+        # A different shuffle order than the first run's early epochs
+        random.seed(42 + start_epoch)
+        torch.manual_seed(42 + start_epoch)
+        print(f"Resuming from {ARGS.resume}: epoch {finished} done, "
+              f"best validation loss {best_val:.4f}")
 
     # Measuring loss on every training conversation is slow on a big dataset;
     # a fixed random sample gives the same picture.
@@ -132,11 +191,11 @@ def main():
     print(f"Steps per epoch: {steps_per_epoch}")
     print(f"Maximum epochs: {MAX_EPOCHS}; early-stop patience: {PATIENCE} evaluations")
 
-    best_val = float("inf")
-    best_epoch = 0
+    best_epoch = start_epoch - 1
     evaluations_without_improvement = 0
+    epoch = best_epoch
 
-    for epoch in range(1, MAX_EPOCHS + 1):
+    for epoch in range(start_epoch, MAX_EPOCHS + 1):
         model.train()
         running_loss = 0.0
         batches = 0
@@ -173,7 +232,7 @@ def main():
             best_epoch = epoch
             evaluations_without_improvement = 0
             torch.save(
-                checkpoint_payload(model, train_loss, val_loss),
+                checkpoint_payload(model, train_loss, val_loss, epoch, optimizer),
                 "shivai_best_model.pth",
             )
             print("  Saved new best validation checkpoint.")
@@ -191,7 +250,7 @@ def main():
     last_train = evaluate(train_sample, model)
     last_val = evaluate(val_encoded, model)
     torch.save(
-        checkpoint_payload(model, last_train, last_val),
+        checkpoint_payload(model, last_train, last_val, epoch, optimizer),
         "shivai_last_model.pth",
     )
 
