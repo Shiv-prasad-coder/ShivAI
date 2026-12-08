@@ -443,7 +443,7 @@ class AccountSettingsUiTests(AppAuthTestCase):
         self.at.sidebar.text_input(key="cp-new").set_value("Moonlight77")
         self.at.sidebar.text_input(key="cp-confirm").set_value("Moonlight77")
         self.submit("Update password")
-        self.assertTrue(any(s.value.startswith("Password updated.") for s in self.at.sidebar.success))
+        self.assertTrue(any(t.value.startswith("Password updated.") for t in self.at.toast))
         self.log_out(self.at)
         self.log_in(self.at, "shiv", PASSWORD)
         self.assertIsNone(self.user(self.at))

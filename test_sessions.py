@@ -124,9 +124,13 @@ class RememberMeUiTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def browser(self, cookie=None):
-        """A fresh visit, optionally with a saved session cookie."""
-        with mock.patch("account_ui._read_cookie", return_value=cookie):
+        """A fresh visit, optionally with a key saved in the browser."""
+        with mock.patch("account_ui._sync_browser", return_value=cookie):
             return AppTest.from_file("app.py", default_timeout=180).run()
+
+    def saved_in_browser(self, at):
+        """What the app asked the browser to hold (a key, "" = remove, None = untouched)."""
+        return at.session_state["browser_token"] if "browser_token" in at.session_state else None
 
     def log_in(self, at, remember=True):
         at.sidebar.button(key="open-auth").click().run()
@@ -149,12 +153,14 @@ class RememberMeUiTests(unittest.TestCase):
         self.log_in(at)
         token = at.session_state["session_token"]
         self.assertIsNotNone(auth.user_from_session(database.get_database(), token))
+        self.assertEqual(self.saved_in_browser(at), token)
 
     def test_login_without_remember_me_creates_no_session(self):
         at = self.browser()
         self.log_in(at, remember=False)
         self.assertIsNotNone(self.logged_in_user(at))
         self.assertEqual(database.get_database().query("SELECT id FROM sessions"), [])
+        self.assertIsNone(self.saved_in_browser(at))
 
     def test_returning_browser_is_logged_in_automatically(self):
         token = auth.create_session(database.get_database(), self.user.id)
@@ -165,13 +171,15 @@ class RememberMeUiTests(unittest.TestCase):
     def test_bad_or_expired_cookie_stays_a_guest(self):
         at = self.browser(cookie="made-up-key")
         self.assertIsNone(self.logged_in_user(at))
+        self.assertEqual(self.saved_in_browser(at), "")  # the bad key is removed
 
     def test_log_out_ends_the_session(self):
         token = auth.create_session(database.get_database(), self.user.id)
         at = self.browser(cookie=token)
-        with mock.patch("account_ui._read_cookie", return_value=token):
+        with mock.patch("account_ui._sync_browser", return_value=token):
             at.sidebar.button(key="logout").click().run()
         self.assertIsNone(self.logged_in_user(at))
+        self.assertEqual(self.saved_in_browser(at), "")
         self.assertIsNone(auth.user_from_session(database.get_database(), token))
         # Coming back with the old cookie no longer logs in
         self.assertIsNone(self.logged_in_user(self.browser(cookie=token)))

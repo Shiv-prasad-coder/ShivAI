@@ -124,19 +124,61 @@ def _finish(user, notice, remember=False):
 
 # ------------------------------------------------------------ remember me --
 #
-# A random session key is stored in a browser cookie; the database keeps only
-# its hash (auth.create_session). Streamlit can read cookies
-# (st.context.cookies) but not set them, so a tiny script sets them.
+# A random session key is kept in the browser's localStorage; the database
+# keeps only its hash (auth.create_session). A tiny browser script saves or
+# removes the key and sends the saved one back to Python. (Cookies set from
+# the page don't reliably reach the server on Streamlit Cloud.)
+#
+# st.session_state.browser_token says what the browser should hold:
+#   a key -> save it    "" -> remove it    None -> leave it alone
 
-COOKIE_NAME = "shivai_session"
+STORAGE_KEY = "shivai_session"
+
+_BROWSER_LOGIN_JS = """
+const KEY = "shivai_session";
+
+export default function (component) {
+    const { data, setStateValue } = component;
+    const wanted = data ? data.store : null;
+    let saved = null;
+    try {
+        if (typeof wanted === "string") {
+            if (wanted) localStorage.setItem(KEY, wanted);
+            else localStorage.removeItem(KEY);
+        }
+        saved = localStorage.getItem(KEY) || "";
+    } catch (error) {
+        saved = "";  // storage blocked (e.g. private window): stay a guest
+    }
+    // Remove the cookie an earlier version of ShivAI used
+    document.cookie = KEY + "=; path=/; max-age=0; SameSite=Lax";
+    // Tell Python only when the value changes (window lives for the whole page
+    // load, so this also stops endless reruns)
+    if (window.__shivaiSavedLogin !== saved) {
+        window.__shivaiSavedLogin = saved;
+        setStateValue("token", saved);
+    }
+}
+"""
+
+try:
+    _browser_login = st.components.v2.component("shivai_browser_login", js=_BROWSER_LOGIN_JS)
+except Exception:  # very old Streamlit without st.components.v2
+    _browser_login = None
 
 
-def _read_cookie():
+def _sync_browser():
+    """Save/remove the key in the browser as requested; return the saved key."""
+    if _browser_login is None:
+        return None
     try:
-        value = st.context.cookies.get(COOKIE_NAME)
+        result = _browser_login(key="browser-login", height=0,
+                                data={"store": st.session_state.get("browser_token")},
+                                default={"token": None}, on_token_change=lambda: None)
+        token = result.token
     except Exception:
         return None
-    return value if isinstance(value, str) and value else None
+    return token if isinstance(token, str) and token else None
 
 
 def _remember_browser(user_id):
@@ -145,41 +187,26 @@ def _remember_browser(user_id):
         return
     token = auth.create_session(db, user_id)
     st.session_state.session_token = token
-    st.session_state.cookie_action = ("set", token)
+    st.session_state.browser_token = token
 
 
-def _apply_cookie_action():
-    """Set or clear the cookie (requested on the previous run)."""
-    action = st.session_state.pop("cookie_action", None)
-    if not action:
-        return
-    kind, token = action
-    if kind == "set":
-        value = f"{COOKIE_NAME}={token}; path=/; max-age={auth.SESSION_DAYS * 86400}; SameSite=Lax"
-    else:
-        value = f"{COOKIE_NAME}=; path=/; max-age=0; SameSite=Lax"
-    st.iframe(f"""<script>
-        const page = window.parent.document;
-        page.cookie = {json.dumps(value)} + (window.parent.location.protocol === "https:" ? "; Secure" : "");
-        </script>""", height=1)
-
-
-def restore_session():
-    """Log in automatically from the browser's "remember me" cookie (once per visit)."""
+def restore_session(token):
+    """Log in automatically with the browser's saved "remember me" key."""
     state = st.session_state
-    if state.get("user") or state.get("session_checked"):
+    if state.get("user") or not token or state.get("checked_token") == token:
         return
-    state.session_checked = True
-    token = _read_cookie()
-    db = database() if token else None
+    state.checked_token = token  # look each key up only once
+    db = database()
     if not db:
         return
     user = auth.user_from_session(db, token)
     if user:
         _logged_in(user)
         state.session_token = token
+        state.browser_token = token
     else:
-        state.cookie_action = ("clear", None)  # expired or ended elsewhere
+        state.browser_token = ""  # expired or ended elsewhere
+        st.rerun()
 
 
 def log_out(everywhere=False):
@@ -189,11 +216,11 @@ def log_out(everywhere=False):
     if db and user:
         if everywhere:
             auth.end_all_sessions(db, user["id"])
-        else:
-            auth.end_session(db, state.get("session_token") or _read_cookie())
+        elif state.get("session_token"):
+            auth.end_session(db, state.session_token)
     state.user = None
     state.session_token = None
-    state.cookie_action = ("clear", None)
+    state.browser_token = ""
     reset_chat()
     st.rerun()
 
@@ -438,8 +465,7 @@ def render_account_sidebar():
     which the app fills with render_chat_list() at the end of the page, after
     the newest message has been saved."""
     state = st.session_state
-    restore_session()
-    _apply_cookie_action()
+    restore_session(_sync_browser())
     user = current_user()
 
     notice = state.pop("auth_notice", None)
@@ -448,6 +474,7 @@ def render_account_sidebar():
             "signup": f"Email verified. Welcome, {user['display_name']}! Your chats will be saved.",
             "login": f"Welcome back, {user['display_name']}! Your chats will be saved.",
             "reset": f"Password changed. You're logged in, {user['display_name']}.",
+            "password": "Password updated. Other devices have been logged out.",
         }
         st.toast(messages.get(notice, messages["login"]), icon="✅")
 
@@ -517,10 +544,11 @@ def _render_account_settings(user):
                     st.error(str(error))
                 else:
                     # Other devices are logged out; keep this browser remembered
+                    # (the rerun saves the new key in the browser)
                     if state.get("session_token"):
                         _remember_browser(user["id"])
-                        _apply_cookie_action()
-                    st.success("Password updated. Other devices have been logged out.")
+                    state.auth_notice = "password"
+                    st.rerun()
 
         st.markdown("**Devices**")
         if st.button("🚪 Log out of all devices", key="logout-everywhere", width="stretch",
@@ -543,6 +571,6 @@ def _render_account_settings(user):
                     else:
                         state.user = None
                         state.session_token = None
-                        state.cookie_action = ("clear", None)
+                        state.browser_token = ""
                         reset_chat()
                         st.rerun()
