@@ -539,16 +539,35 @@ def get_answer(question):
 def ai_answer(question):
     """Answer from the ready-trained AI model, with the recent conversation as
     context. Returns (text, "ai", []) or None if the model isn't available."""
+    global streamed_answer
     # The newest message is this question itself
     history = [(m["role"], m.get("content") or "") for m in state.messages[:-1]]
+
+    def show(text_so_far):
+        """Show the answer word by word while the model writes it."""
+        global streamed_answer
+        if live_answer_slot is None:
+            return
+        streamed_answer = True
+        with live_answer_slot.container(), st.chat_message("assistant", avatar="🤖"):
+            st.markdown(text_so_far + " ▌")
+
     try:
-        text = llm.answer(question, history)
+        text = llm.answer(question, history, on_text=show)
     except Exception:  # out of memory, download failed, ...
-        return None
+        text = None
     if not text:
+        if live_answer_slot is not None:
+            live_answer_slot.empty()
+        streamed_answer = False
         return None
     state.last_answer = "ai"
     return text, "ai", []
+
+
+# Where an AI answer appears while it is being written (set for each new question)
+live_answer_slot = None
+streamed_answer = False
 
 
 def log_unanswered(question, reason):
@@ -1054,6 +1073,7 @@ if prompt or files:
     render_message(user_message)
 
     web_images = []
+    live_answer_slot = st.empty()   # an AI answer is shown here while it's written
     with st.spinner("ShivAI is thinking…"):
         if prompt:
             reply, source, web_images = get_answer(prompt)
@@ -1073,7 +1093,10 @@ if prompt or files:
                          "suggestions": suggestion_list}
     state.messages.append(assistant_message)
     save_message(assistant_message)
-    render_message(assistant_message, animate=True, index=len(state.messages) - 1)
+    # A streamed AI answer was already seen word by word: show it in full at once
+    live_answer_slot.empty()
+    render_message(assistant_message, animate=not streamed_answer, index=len(state.messages) - 1)
+    streamed_answer = False
 
     if state.get("read_aloud"):
         speak(reply)

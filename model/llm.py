@@ -337,9 +337,15 @@ def _shorten(text):
     return text if len(text) <= HISTORY_CHARS else text[:HISTORY_CHARS].rsplit(" ", 1)[0] + " …"
 
 
-def answer(question, history=()):
+STREAM_EVERY = 0.08   # seconds between updates of the text shown while writing
+
+
+def answer(question, history=(), on_text=None):
     """The model's answer, or None whenever the AI can't answer safely right
-    now (turned off, resting, low memory, busy, still loading, error)."""
+    now (turned off, resting, low memory, busy, still loading, error).
+
+    on_text(text_so_far) is called while the answer is being written, so it
+    can be shown word by word."""
     global _errors_in_row
     if not usable()[0]:
         return None
@@ -353,7 +359,7 @@ def answer(question, history=()):
             return None
         _update_health(busy_since=time.time(), busy_with="answering")
         try:
-            text = _generate(engine, build_messages(question, history))
+            text = _generate(engine, build_messages(question, history), on_text)
         except Exception as error:
             _record_error(error)
             return None
@@ -365,29 +371,72 @@ def answer(question, history=()):
         _run_lock.release()
 
 
-def _generate(engine, messages):
+class _Shower:
+    """Passes the text written so far to on_text, at most every STREAM_EVERY seconds."""
+
+    def __init__(self, on_text):
+        self.on_text, self.last = on_text, 0.0
+
+    def __call__(self, text):
+        if self.on_text and text.strip() and time.monotonic() - self.last >= STREAM_EVERY:
+            self.last = time.monotonic()
+            self.on_text(text)
+
+
+def _pieces(engine, messages, stop):
+    """Yield the answer piece by piece, for at most ANSWER_SECONDS."""
     kind, model = engine
     if kind == "llama":
-        started, parts = time.monotonic(), []
         for chunk in model.create_chat_completion(messages=messages, max_tokens=MAX_TOKENS,
                                                   temperature=0.3, repeat_penalty=1.1, stream=True):
-            parts.append(chunk["choices"][0].get("delta", {}).get("content") or "")
+            yield chunk["choices"][0].get("delta", {}).get("content") or ""
+    else:
+        yield from _transformers_pieces(model, messages, stop)
+
+
+def _generate(engine, messages, on_text=None):
+    started, parts, show = time.monotonic(), [], _Shower(on_text)
+    stop = threading.Event()
+    pieces = _pieces(engine, messages, stop)
+    try:
+        for piece in pieces:
+            parts.append(piece)
+            show("".join(parts))
             if time.monotonic() - started > ANSWER_SECONDS:
                 break
-        return "".join(parts)
-    return _generate_transformers(model, messages)
+    finally:
+        stop.set()        # e.g. the visitor sent a new message meanwhile
+        pieces.close()
+    return "".join(parts)
 
 
-def _generate_transformers(engine, messages):
+def _transformers_pieces(engine, messages, stop):
     import torch
+    from transformers import StoppingCriteria, StoppingCriteriaList, TextIteratorStreamer
+
+    class StopWhenAsked(StoppingCriteria):
+        def __call__(self, input_ids, scores, **kwargs):
+            return stop.is_set()
 
     tokenizer, model = engine
     inputs = tokenizer.apply_chat_template(messages, add_generation_prompt=True,
                                            return_tensors="pt", return_dict=True)
-    with torch.no_grad():
-        output = model.generate(**inputs, max_new_tokens=MAX_TOKENS, do_sample=False,
-                                repetition_penalty=1.1, max_time=ANSWER_SECONDS)
-    return tokenizer.decode(output[0][inputs["input_ids"].shape[1]:], skip_special_tokens=True)
+    streamer = TextIteratorStreamer(tokenizer, skip_prompt=True, skip_special_tokens=True,
+                                    timeout=ANSWER_SECONDS + 15)
+
+    def run():
+        with torch.no_grad():
+            model.generate(**inputs, max_new_tokens=MAX_TOKENS, do_sample=False,
+                           repetition_penalty=1.1, max_time=ANSWER_SECONDS, streamer=streamer,
+                           stopping_criteria=StoppingCriteriaList([StopWhenAsked()]))
+
+    worker = threading.Thread(target=run, daemon=True)
+    worker.start()
+    try:
+        yield from streamer
+    finally:
+        stop.set()
+        worker.join(ANSWER_SECONDS + 15)   # the model must be free before the next answer
 
 
 def clean(text):

@@ -284,6 +284,39 @@ class ResourceTests(GuardedTestCase):
         self.assertTrue(free is None or free > 0)
 
 
+class StreamingTests(GuardedTestCase):
+    def test_text_is_shown_while_it_is_written(self):
+        self.use_engine(streaming("Rain ", "falls ", "softly."))
+        shown = []
+        with mock.patch.object(llm, "STREAM_EVERY", 0):
+            text = llm.answer("poem", on_text=shown.append)
+        self.assertEqual(text, "Rain falls softly.")
+        self.assertEqual(shown, ["Rain ", "Rain falls ", "Rain falls softly."])
+
+    def test_updates_are_not_sent_too_often(self):
+        self.use_engine(streaming(*[f"w{i} " for i in range(50)]))
+        shown = []
+        llm.answer("long", on_text=shown.append)   # all pieces arrive at once
+        self.assertEqual(len(shown), 1)
+
+    def test_visitor_leaving_mid_answer_frees_the_model(self):
+        """A new message from the visitor stops Streamlit's script (a BaseException)."""
+
+        class ScriptStopped(BaseException):
+            pass
+
+        def stop_script(text):
+            raise ScriptStopped()
+
+        self.use_engine(streaming("One ", "two ", "three."))
+        with mock.patch.object(llm, "STREAM_EVERY", 0), self.assertRaises(ScriptStopped):
+            llm.answer("count", on_text=stop_script)
+        self.assertFalse(llm._run_lock.locked())          # the next answer can run
+        self.assertIsNone(self.health()["busy_since"])   # not mistaken for a crash
+        self.assertEqual(llm._errors_in_row, 0)          # not counted as an error
+        self.assertEqual(llm.answer("again"), "One two three.")
+
+
 class DatabaseStateTests(unittest.TestCase):
     def test_health_is_kept_in_the_database(self):
         from model.database import Database
@@ -304,8 +337,10 @@ class AppRoutingTests(unittest.TestCase):
         database._shared = None
         self.asked = []
 
-        def fake_answer(question, history=()):
+        def fake_answer(question, history=(), on_text=None):
             self.asked.append((question, list(history)))
+            if on_text:   # the answer appears word by word while it's written
+                on_text("AI answer")
             return f"AI answer to: {question}"
 
         for target, value in [("model.llm.enabled", True), ("model.llm.start", None)]:
@@ -332,6 +367,10 @@ class AppRoutingTests(unittest.TestCase):
     def test_writing_tasks_go_to_the_ai(self):
         self.assertEqual(self.ask("write a short poem about rain"),
                          ("AI answer to: write a short poem about rain", "ai"))
+        # Shown in full once written (the word-by-word version is replaced)
+        self.assertIn("AI answer to: write a short poem about rain",
+                      [m.value for m in self.at.markdown])
+        self.assertNotIn("AI answer ▌", [m.value for m in self.at.markdown])
 
     def test_follow_up_to_an_ai_answer_keeps_the_conversation(self):
         self.ask("write a short poem about rain")
