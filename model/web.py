@@ -141,7 +141,7 @@ def _wikipedia_suggestion(topic):
 def _wikipedia_lookup(topic):
     data = _get("https://en.wikipedia.org/w/api.php", action="query", format="json",
                 generator="search", gsrsearch=topic, gsrlimit=3, redirects=1,
-                prop="extracts|pageimages|pageprops|info", exintro=1, explaintext=1,
+                prop="extracts|pageimages|pageprops|info|description", exintro=1, explaintext=1,
                 exlimit=3, piprop="thumbnail", pithumbsize=400, ppprop="disambiguation",
                 inprop="url")
     if not data or "query" not in data:
@@ -166,6 +166,7 @@ def _wikipedia_lookup(topic):
             "title": page["title"],
             "text": "\n\n".join(paragraphs[:2]),
             "image": page.get("thumbnail", {}).get("source"),
+            "description": page.get("description", ""),
             "url": page.get("fullurl", f"https://en.wikipedia.org/wiki/{page['title'].replace(' ', '_')}"),
         }
 

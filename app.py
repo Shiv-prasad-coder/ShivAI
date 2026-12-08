@@ -22,6 +22,7 @@ from model.code_explainer import explain as explain_code, extract_code
 from model.intents import looks_like_long_text, upcoming_content
 from account_ui import database, render_account_sidebar, render_chat_list, reset_chat, save_message
 from model import knowledge
+from model.suggestions import clean_name, follow_ups
 
 st.set_page_config(page_title="ShivAI", page_icon="🤖", layout="centered")
 
@@ -180,6 +181,8 @@ state.setdefault("awaiting", None)     # "code" | "text" after "I will give you 
 state.setdefault("user", None)         # logged-in account (None = guest)
 state.setdefault("conversation_id", None)  # saved chat being continued
 
+suggestion_slots = {}  # message index -> container for its follow-up buttons (this run)
+
 MORE_REQUEST = (r"^(tell me more|more|show me more|show more|more please|more details|more info|"
                 r"go on|continue|explain more|elaborate|another one|next)\W*$")
 
@@ -230,10 +233,12 @@ def picture_answer(topic, count, page=1, generate=False):
     return intro + "\n\n_Say **more photos** for more._", "web-images", images
 
 
-def remember(entity, article=None):
+def remember(entity, article=None, description=None):
     """Set the conversation topic that pronouns refer to."""
     state.entity = entity
     state.entity_article = article
+    state.entity_description = description
+    state.entity_set_now = True  # this answer chose the topic (for follow-up buttons)
 
 
 def web_answer(question, resolved):
@@ -243,6 +248,14 @@ def web_answer(question, resolved):
     -> "show me A. P. J. Abdul Kalam's photos").
     """
     q = question.strip().lower()
+
+    # "Wikipedia Python": look it up there directly (used by the follow-up buttons)
+    direct = re.match(r"^(?:search\s+)?wikipedia\s+(?:for\s+|about\s+|on\s+)?(.+)$", q)
+    if direct:
+        found = wikipedia_answer(direct.group(1))
+        if found:
+            return found
+        return f"I couldn't find a Wikipedia article about **{direct.group(1)}**.", "unknown", []
 
     place = web.weather_request(question)
     if place:
@@ -298,7 +311,7 @@ def wikipedia_answer(question):
 
     state.last_wiki = (article["title"], 2)  # the answer shows the first 2 paragraphs
     state.last_answer = "wiki"
-    remember(article["title"], (article["title"], article["url"]))
+    remember(article["title"], (article["title"], article["url"]), article.get("description"))
     corrected = (f"_Showing results for **{article['corrected']}**_\n\n"
                  if article.get("corrected") else "")
     text = (f"{corrected}**{article['title']}**\n\n{article['text']}\n\n"
@@ -336,6 +349,7 @@ def follow_up_from_article():
 def get_answer(question):
     """Returns (text, source, web_images)."""
     online = state.get("use_internet", True)
+    state.entity_set_now = False
 
     # Pasted code is checked on the raw text, before chat-speak normalization
     # (which would turn a variable called "u" into "you")
@@ -374,7 +388,11 @@ def get_answer(question):
 
     # Follow-ups: "when was he born?" -> "when was A. P. J. Abdul Kalam born?"
     resolved = resolve(question, state.entity, bool(state.documents or state.images))
-    is_follow_up = resolved != question
+    # A follow-up uses a pronoun ("when was he born") or names the current topic
+    # ("When was A. P. J. Abdul Kalam born?", e.g. from a follow-up button)
+    topic_name = clean_name(state.entity)[0].lower() if state.entity else ""
+    is_follow_up = resolved != question or (
+        bool(state.entity_article) and len(topic_name) > 2 and topic_name in question.lower())
     state.current_resolved = resolved
 
     if online:
@@ -422,7 +440,7 @@ def get_answer(question):
     if is_follow_up and not state.entity_article and online:
         article = web.wikipedia(state.entity)
         if article:
-            remember(state.entity, (article["title"], article["url"]))
+            remember(state.entity, (article["title"], article["url"]), article.get("description"))
             state.last_wiki = (article["title"], 2)
             from_article = follow_up_from_article()
             if from_article:
@@ -624,6 +642,24 @@ def render_message(message, animate=False, index=None):
             st.markdown(badge_html(message["source"]), unsafe_allow_html=True)
         if message["role"] == "assistant" and index is not None and message.get("question"):
             render_feedback(message, index)
+        # A slot for follow-up buttons; only the latest answer's slot is filled,
+        # at the end of the page (render_follow_up_buttons)
+        if message.get("suggestions") and index is not None:
+            suggestion_slots[index] = st.container()
+
+
+def render_follow_up_buttons():
+    last = len(state.messages) - 1
+    slot = suggestion_slots.get(last)
+    if slot is None:
+        return
+    suggestions = state.messages[last]["suggestions"]
+    with slot:
+        cols = st.columns(len(suggestions))
+        for j, (label, follow_up) in enumerate(suggestions):
+            if cols[j].button(label, key=f"follow-up-{last}-{j}", width="stretch"):
+                state.pending = follow_up
+                st.rerun()
 
 
 # ------------------------------------------------------------------ admin --
@@ -933,14 +969,23 @@ if prompt or files:
             if len(files) == 1 and state.last_kind == "document":
                 source = f"file:{files[0].name}"
 
+    # Follow-up buttons (topic-based ones only when this answer is about that topic)
+    topic_is_current = state.get("entity_set_now") or source in ("wikipedia", "web-images")
+    suggestion_list = follow_ups(source if prompt or (source or "").startswith("file:") else None,
+                                 state.get("entity") if topic_is_current else None,
+                                 state.get("entity_description"), prompt or "")
     assistant_message = {"role": "assistant", "content": reply, "source": source,
-                         "web_images": web_images, "question": prompt}
+                         "web_images": web_images, "question": prompt,
+                         "suggestions": suggestion_list}
     state.messages.append(assistant_message)
     save_message(assistant_message)
     render_message(assistant_message, animate=True, index=len(state.messages) - 1)
 
     if state.get("read_aloud"):
         speak(reply)
+
+# Follow-up buttons go under the latest answer only
+render_follow_up_buttons()
 
 # Saved chats are listed last, so a chat started on this page is included
 render_chat_list(chat_list_slot)

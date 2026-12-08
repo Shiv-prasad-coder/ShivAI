@@ -82,6 +82,12 @@ def answer_from_article(title, question):
     name_words = set(re.findall(r"[a-z]+", title.lower()))
     wanted = [w for w in re.findall(r"[a-z0-9]+", question.lower())
               if w not in name_words and w not in QUESTION_STOPWORDS and len(w) >= 3]
+    if not wanted and re.match(r"\s*where\b", question.lower()):
+        # "Where is the Taj Mahal?": the intro usually says where ("... in Agra, India")
+        for sentence in document.sentences[:8]:
+            if re.search(r"\b(?:in|at|near)\s+(?:the\s+)?[A-Z][a-z]+(?:,\s+[A-Z][a-z]+)?", sentence):
+                return f"> {sentence}"
+        return None
     if not wanted:
         return None
 

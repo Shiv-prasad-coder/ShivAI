@@ -56,7 +56,8 @@ def extract_text(name, data):
 
 # Split after . ! ? but not after abbreviations like "r.", "Dr.", "St.", "e.g.", "U.S."
 SENTENCE_END = re.compile(
-    r"(?<![\s(.][A-Za-z]\.)(?<!\b(?:Mr|Dr|St|Jr|Sr|Ms|vs|No|Co|Mt)\.)(?<!\bMrs\.)"
+    r"(?<![\s(.][A-Za-z]\.)(?<!\b(?:Mr|Dr|St|Jr|Sr|Ms|vs|No|Co|Mt|ca|ft)\.)(?<!\bMrs\.)"
+    r"(?<!\blit\.)(?<!\best\.)(?<!\bapprox\.)"
     r"(?<=[.!?])\s+(?=[A-Z0-9\"'(])"
 )
 
