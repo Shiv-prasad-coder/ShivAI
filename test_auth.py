@@ -5,6 +5,7 @@ Each test uses a fresh in-memory SQLite database.
 """
 
 import unittest
+import unittest.mock
 from datetime import datetime, timedelta, timezone
 
 from model import auth
@@ -502,6 +503,74 @@ class PostgresCodePathTests(unittest.TestCase):
         change_password(self.db, user.id, GOOD_PASSWORD, "Moonlight77", "Moonlight77")
         delete_account(self.db, user.id, "Moonlight77")
         self.assertEqual(self.db.query("SELECT id FROM users"), [])
+
+
+class _DroppedConnection:
+    """A connection the server has closed (Neon does this after a few idle minutes)."""
+
+    def __init__(self):
+        self.closed = False
+
+    def cursor(self):
+        import pg8000.exceptions
+
+        class Cursor:
+            def execute(self, sql, params=()):
+                raise pg8000.exceptions.InterfaceError("network error")
+
+            def close(self):
+                raise pg8000.exceptions.InterfaceError("network error")
+
+        return Cursor()
+
+    def rollback(self):
+        raise pg8000.exceptions.InterfaceError("network error")
+
+    def close(self):
+        self.closed = True
+
+
+class ReconnectTests(unittest.TestCase):
+    """A dropped Postgres connection must reconnect instead of crashing the login."""
+
+    def setUp(self):
+        self.db = postgres_like_db()
+        self.user = sign_up(self.db, "shiv", GOOD_PASSWORD, email="shiv@example.com")
+        self.working = self.db._connection
+        self.dropped = _DroppedConnection()
+        self.db._connection = self.dropped
+        self.connects = 0
+
+        def connect(url):
+            self.connects += 1
+            return self.working
+
+        patcher = unittest.mock.patch.object(Database, "_connect_postgres", staticmethod(connect))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_login_after_the_connection_was_dropped(self):
+        self.db.execute("UPDATE users SET email_verified = 1")
+        self.db._connection = self.dropped
+        self.assertEqual(log_in(self.db, "shiv@example.com", GOOD_PASSWORD).id, self.user.id)
+        self.assertEqual(self.connects, 2)  # once for the UPDATE, once for the login
+        self.assertTrue(self.dropped.closed)
+
+    def test_query_and_insert_reconnect(self):
+        self.assertEqual(len(self.db.query("SELECT id FROM users")), 1)
+        self.db._connection = self.dropped
+        self.assertIsInstance(self.db.create_conversation(self.user.id, "hi"), int)
+        self.assertEqual(self.connects, 2)
+
+    def test_sql_errors_are_not_retried(self):
+        self.db._connection = self.working
+        with self.assertRaises(Exception):
+            self.db.query("SELECT * FROM no_such_table")
+        self.assertEqual(self.connects, 0)
+
+    def test_sqlite_never_reconnects(self):
+        db = Database(sqlite_path=":memory:")
+        self.assertFalse(db._is_connection_lost(OSError("x")))
 
 
 class PostgresCompatibilityTests(unittest.TestCase):

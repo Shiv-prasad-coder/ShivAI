@@ -90,6 +90,14 @@ SCHEMA = [
 ]
 
 
+def _close_quietly(thing):
+    """Close a cursor or connection, ignoring errors (it may already be broken)."""
+    try:
+        thing.close()
+    except Exception:
+        pass
+
+
 def now_iso():
     # Microseconds, so two messages in the same second still sort correctly
     return datetime.now(timezone.utc).isoformat(timespec="microseconds")
@@ -153,39 +161,70 @@ class Database:
     def _sql(self, sql):
         return sql.replace("?", "%s") if self.kind == "postgres" else sql
 
+    def _is_connection_lost(self, error):
+        """True when the Postgres server closed our connection (Neon does this
+        after a few idle minutes), as opposed to an error in the SQL itself."""
+        if self.kind != "postgres":
+            return False
+        import pg8000.exceptions
+
+        return isinstance(error, (pg8000.exceptions.InterfaceError, OSError, EOFError))
+
+    def _reconnect(self):
+        _close_quietly(self._connection)
+        self._connection = self._connect_postgres(self.url)
+
+    def _with_retry(self, run):
+        """Run run(), reconnecting and trying once more if the connection was lost."""
+        with self._lock:
+            try:
+                return run()
+            except Exception as error:
+                if not self._is_connection_lost(error):
+                    raise
+                self._reconnect()
+                return run()
+
     def execute(self, sql, params=()):
         """Run a statement; returns the new row id for INSERTs."""
-        with self._lock:
-            cursor = self._connection.cursor()
-            try:
-                if self.kind == "postgres" and sql.lstrip().upper().startswith("INSERT"):
-                    cursor.execute(self._sql(sql) + " RETURNING id", params)
-                    row_id = cursor.fetchone()[0]
-                else:
-                    cursor.execute(self._sql(sql), params)
-                    # Postgres cursors (pg8000) have no lastrowid
-                    row_id = getattr(cursor, "lastrowid", None)
-                self._connection.commit()
-                return row_id
-            except Exception:
-                self._connection.rollback()
-                raise
-            finally:
-                cursor.close()
+        return self._with_retry(lambda: self._execute(sql, params))
 
     def query(self, sql, params=()):
         """Return rows as dicts."""
-        with self._lock:
-            cursor = self._connection.cursor()
-            try:
+        return self._with_retry(lambda: self._query(sql, params))
+
+    def _execute(self, sql, params):
+        cursor = self._connection.cursor()
+        try:
+            if self.kind == "postgres" and sql.lstrip().upper().startswith("INSERT"):
+                cursor.execute(self._sql(sql) + " RETURNING id", params)
+                row_id = cursor.fetchone()[0]
+            else:
                 cursor.execute(self._sql(sql), params)
-                columns = [c[0] for c in cursor.description]
-                rows = [dict(zip(columns, row)) for row in cursor.fetchall()]
-                if self.kind == "postgres":
-                    self._connection.commit()
-                return rows
-            finally:
-                cursor.close()
+                # Postgres cursors (pg8000) have no lastrowid
+                row_id = getattr(cursor, "lastrowid", None)
+            self._connection.commit()
+            return row_id
+        except Exception:
+            try:
+                self._connection.rollback()
+            except Exception:
+                pass  # the connection may already be gone
+            raise
+        finally:
+            _close_quietly(cursor)
+
+    def _query(self, sql, params):
+        cursor = self._connection.cursor()
+        try:
+            cursor.execute(self._sql(sql), params)
+            columns = [c[0] for c in cursor.description]
+            rows = [dict(zip(columns, row)) for row in cursor.fetchall()]
+            if self.kind == "postgres":
+                self._connection.commit()
+            return rows
+        finally:
+            _close_quietly(cursor)
 
     def query_one(self, sql, params=()):
         rows = self.query(sql, params)
