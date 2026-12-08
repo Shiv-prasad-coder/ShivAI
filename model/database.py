@@ -42,6 +42,15 @@ SCHEMA = [
         used_at TEXT
     )""",
     "CREATE INDEX IF NOT EXISTS idx_email_codes_user ON email_codes(user_id, purpose, id)",
+    # "Remember me" logins: only a hash of the browser's session key is stored
+    """CREATE TABLE IF NOT EXISTS sessions (
+        id {id_type},
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        token_hash TEXT NOT NULL UNIQUE,
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        last_used TEXT
+    )""",
     # Questions ShivAI couldn't answer well (no user id: only the question is kept)
     """CREATE TABLE IF NOT EXISTS question_log (
         id {id_type},

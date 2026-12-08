@@ -3,6 +3,7 @@
 Login is optional: guests can chat; logged-in users get their chats saved.
 """
 
+import json
 import re
 
 import streamlit as st
@@ -111,11 +112,89 @@ def _logged_in(user):
     _save_guest_chat_to_account()
 
 
-def _finish(user, notice):
+def _finish(user, notice, remember=False):
     _logged_in(user)
+    if remember:
+        _remember_browser(user.id)
     st.session_state.auth_notice = notice
     st.session_state.auth_flow = None
     st.session_state.auth_open = False
+    st.rerun()
+
+
+# ------------------------------------------------------------ remember me --
+#
+# A random session key is stored in a browser cookie; the database keeps only
+# its hash (auth.create_session). Streamlit can read cookies
+# (st.context.cookies) but not set them, so a tiny script sets them.
+
+COOKIE_NAME = "shivai_session"
+
+
+def _read_cookie():
+    try:
+        value = st.context.cookies.get(COOKIE_NAME)
+    except Exception:
+        return None
+    return value if isinstance(value, str) and value else None
+
+
+def _remember_browser(user_id):
+    db = database()
+    if db is None:
+        return
+    token = auth.create_session(db, user_id)
+    st.session_state.session_token = token
+    st.session_state.cookie_action = ("set", token)
+
+
+def _apply_cookie_action():
+    """Set or clear the cookie (requested on the previous run)."""
+    action = st.session_state.pop("cookie_action", None)
+    if not action:
+        return
+    kind, token = action
+    if kind == "set":
+        value = f"{COOKIE_NAME}={token}; path=/; max-age={auth.SESSION_DAYS * 86400}; SameSite=Lax"
+    else:
+        value = f"{COOKIE_NAME}=; path=/; max-age=0; SameSite=Lax"
+    st.iframe(f"""<script>
+        const page = window.parent.document;
+        page.cookie = {json.dumps(value)} + (window.parent.location.protocol === "https:" ? "; Secure" : "");
+        </script>""", height=1)
+
+
+def restore_session():
+    """Log in automatically from the browser's "remember me" cookie (once per visit)."""
+    state = st.session_state
+    if state.get("user") or state.get("session_checked"):
+        return
+    state.session_checked = True
+    token = _read_cookie()
+    db = database() if token else None
+    if not db:
+        return
+    user = auth.user_from_session(db, token)
+    if user:
+        _logged_in(user)
+        state.session_token = token
+    else:
+        state.cookie_action = ("clear", None)  # expired or ended elsewhere
+
+
+def log_out(everywhere=False):
+    state = st.session_state
+    db = database()
+    user = current_user()
+    if db and user:
+        if everywhere:
+            auth.end_all_sessions(db, user["id"])
+        else:
+            auth.end_session(db, state.get("session_token") or _read_cookie())
+    state.user = None
+    state.session_token = None
+    state.cookie_action = ("clear", None)
+    reset_chat()
     st.rerun()
 
 
@@ -185,7 +264,7 @@ def _verify_step(db, mailer, flow):
             except AuthError as error:
                 st.error(str(error))
             else:
-                _finish(user, flow.get("notice", "signup"))
+                _finish(user, flow.get("notice", "signup"), flow.get("remember", False))
     c1, c2 = st.columns(2)
     if c1.button("Resend code", key="verify-resend", width="stretch"):
         level, text = _send(db, mailer, flow["user_id"], "verify")
@@ -210,7 +289,7 @@ def _add_email_step(db, mailer, flow):
             else:
                 level, text = _send(db, mailer, flow["user_id"], "verify")
                 _go({"step": "verify", "user_id": flow["user_id"], "email": email,
-                     "notice": "login"}, text, level)
+                     "notice": "login", "remember": flow.get("remember", False)}, text, level)
     if st.button("Back", key="add-email-back"):
         _go(None)
 
@@ -226,13 +305,14 @@ def _reset_step(db, mailer, flow):
         confirm = st.text_input("Confirm new password", type="password", key="reset-confirm",
                                 autocomplete="new-password")
         st.caption(PASSWORD_HELP)
+        remember = st.checkbox("Remember me for 30 days", value=True, key="reset-remember")
         if st.form_submit_button("Set new password", type="primary", width="stretch"):
             try:
                 user = auth.reset_password(db, flow["identifier"], code, new, confirm)
             except AuthError as error:
                 st.error(str(error))
             else:
-                _finish(user, "reset")
+                _finish(user, "reset", remember)
     c1, c2 = st.columns(2)
     if c1.button("Send a new code", key="reset-resend", width="stretch"):
         before = len(getattr(mailer, "outbox", []))
@@ -243,26 +323,27 @@ def _reset_step(db, mailer, flow):
         _go(None)
 
 
-def _login(db, mailer, identifier, password):
+def _login(db, mailer, identifier, password, remember=False):
     try:
         user = auth.log_in(db, identifier, password)
     except EmailNotVerified as pending:
         user = pending.user
         if not user.email:
-            _go({"step": "add_email", "user_id": user.id})
+            _go({"step": "add_email", "user_id": user.id, "remember": remember})
         level, text = _send(db, mailer, user.id, "verify")
         if level == "error" and "wait" in text:
             level, text = "info", "We sent you a code a moment ago. Check your email."
-        _go({"step": "verify", "user_id": user.id, "email": user.email, "notice": "login"},
+        _go({"step": "verify", "user_id": user.id, "email": user.email, "notice": "login",
+             "remember": remember},
             text if level != "success" else "Please verify your email to finish logging in. "
                                             "We've sent you a 6-digit code.", level)
     except AuthError as error:
         st.error(str(error))
     else:
-        _finish(user, "login")
+        _finish(user, "login", remember)
 
 
-def _sign_up(db, mailer, username, email, password, confirm):
+def _sign_up(db, mailer, username, email, password, confirm, remember=False):
     if not mailer.configured:
         st.error("Sign-up is unavailable until email is set up on this site.")
         return
@@ -272,8 +353,8 @@ def _sign_up(db, mailer, username, email, password, confirm):
         st.error(str(error))
         return
     level, text = _send(db, mailer, user.id, "verify")
-    _go({"step": "verify", "user_id": user.id, "email": user.email, "notice": "signup"},
-        None if level == "success" else text, level)
+    _go({"step": "verify", "user_id": user.id, "email": user.email, "notice": "signup",
+         "remember": remember}, None if level == "success" else text, level)
 
 
 def _forgot(db, mailer, identifier):
@@ -320,8 +401,10 @@ def auth_dialog():
                                        autocomplete="username")
             password = st.text_input("Password", type="password", key="login-password",
                                      autocomplete="current-password")
+            remember = st.checkbox("Remember me for 30 days", value=True, key="login-remember",
+                                   help="Stay logged in on this browser. Untick on shared computers.")
             if st.form_submit_button("Log in", type="primary", width="stretch"):
-                _login(db, mailer, identifier, password)
+                _login(db, mailer, identifier, password, remember)
 
     with signup_tab:
         with st.form("signup-form", border=False):
@@ -336,8 +419,9 @@ def auth_dialog():
             confirm = st.text_input("Confirm password", type="password", key="signup-confirm",
                                     autocomplete="new-password")
             st.caption(PASSWORD_HELP)
+            remember = st.checkbox("Remember me for 30 days", value=True, key="signup-remember")
             if st.form_submit_button("Create account", type="primary", width="stretch"):
-                _sign_up(db, mailer, username, email, new_password, confirm)
+                _sign_up(db, mailer, username, email, new_password, confirm, remember)
 
     with forgot_tab:
         st.caption("Enter your username or email and we'll email you a code to set a new password.")
@@ -354,6 +438,8 @@ def render_account_sidebar():
     which the app fills with render_chat_list() at the end of the page, after
     the newest message has been saved."""
     state = st.session_state
+    restore_session()
+    _apply_cookie_action()
     user = current_user()
 
     notice = state.pop("auth_notice", None)
@@ -381,9 +467,7 @@ def render_account_sidebar():
     c1, c2 = st.columns([3, 2])
     c1.markdown(f"👤 **{user['display_name']}**")
     if c2.button("Log out", key="logout", width="stretch"):
-        state.user = None
-        reset_chat()
-        st.rerun()
+        log_out()
 
     chat_list_slot = st.container()
     _render_account_settings(user)
@@ -429,9 +513,19 @@ def _render_account_settings(user):
             if st.form_submit_button("Update password"):
                 try:
                     auth.change_password(db, user["id"], current, new, confirm)
-                    st.success("Password updated.")
                 except AuthError as error:
                     st.error(str(error))
+                else:
+                    # Other devices are logged out; keep this browser remembered
+                    if state.get("session_token"):
+                        _remember_browser(user["id"])
+                        _apply_cookie_action()
+                    st.success("Password updated. Other devices have been logged out.")
+
+        st.markdown("**Devices**")
+        if st.button("🚪 Log out of all devices", key="logout-everywhere", width="stretch",
+                     help="Ends every remembered login, including this one."):
+            log_out(everywhere=True)
 
         with st.form("delete-account-form", clear_on_submit=True):
             st.markdown("**Delete account**")
@@ -444,8 +538,11 @@ def _render_account_settings(user):
                 else:
                     try:
                         auth.delete_account(db, user["id"], password)
-                        state.user = None
-                        reset_chat()
-                        st.rerun()
                     except AuthError as error:
                         st.error(str(error))
+                    else:
+                        state.user = None
+                        state.session_token = None
+                        state.cookie_action = ("clear", None)
+                        reset_chat()
+                        st.rerun()

@@ -215,6 +215,7 @@ def change_password(db, user_id, current_password, new_password, confirm=None):
         raise AuthError("The new password must be different from the current one.")
     db.execute("UPDATE users SET password_hash = ? WHERE id = ?",
                (hash_password(new_password), user_id))
+    end_all_sessions(db, user_id)  # other devices must log in with the new password
 
 
 def delete_account(db, user_id, password):
@@ -229,6 +230,7 @@ def delete_account(db, user_id, password):
         db.execute("DELETE FROM messages WHERE conversation_id = ?", (conversation["id"],))
     db.execute("DELETE FROM conversations WHERE user_id = ?", (user_id,))
     db.execute("DELETE FROM email_codes WHERE user_id = ?", (user_id,))
+    end_all_sessions(db, user_id)
     db.execute("DELETE FROM users WHERE id = ?", (user_id,))
 
 
@@ -360,6 +362,56 @@ def reset_password(db, identifier, code, new_password, confirm=None, now=None):
     _use_code(db, row["id"], "reset", code, now)
     db.execute("UPDATE users SET password_hash = ?, failed_attempts = 0, locked_until = NULL, "
                "email_verified = 1 WHERE id = ?", (hash_password(new_password), row["id"]))
+    end_all_sessions(db, row["id"])  # someone may have had the old password
     db.execute("UPDATE email_codes SET used_at = ? WHERE user_id = ? AND used_at IS NULL",
                (_iso(now), row["id"]))
     return _user(db.query_one("SELECT * FROM users WHERE id = ?", (row["id"],)))
+
+
+# ------------------------------------------------------- "remember me" sessions --
+
+SESSION_DAYS = 30
+
+
+def _token_hash(token):
+    return hashlib.sha256((token or "").encode("utf-8")).hexdigest()
+
+
+def create_session(db, user_id, now=None, days=SESSION_DAYS):
+    """Start a remembered login. Returns the secret key to store in the browser."""
+    now = _now(now)
+    token = secrets.token_urlsafe(32)
+    db.execute("INSERT INTO sessions (user_id, token_hash, created_at, expires_at, last_used) "
+               "VALUES (?, ?, ?, ?, ?)",
+               (user_id, _token_hash(token), _iso(now), _iso(now + timedelta(days=days)), _iso(now)))
+    return token
+
+
+def user_from_session(db, token, now=None):
+    """The User a browser's session key belongs to, or None (unknown, expired,
+    or the email isn't verified)."""
+    if not isinstance(token, str) or not token or len(token) > 200:
+        return None
+    now = _now(now)
+    session = db.query_one("SELECT * FROM sessions WHERE token_hash = ?", (_token_hash(token),))
+    if session is None:
+        return None
+    if now >= datetime.fromisoformat(session["expires_at"]):
+        db.execute("DELETE FROM sessions WHERE id = ?", (session["id"],))
+        return None
+    row = db.query_one("SELECT * FROM users WHERE id = ?", (session["user_id"],))
+    if row is None or not row["email_verified"]:
+        return None
+    db.execute("UPDATE sessions SET last_used = ? WHERE id = ?", (_iso(now), session["id"]))
+    return _user(row)
+
+
+def end_session(db, token):
+    """Log out this browser."""
+    if token:
+        db.execute("DELETE FROM sessions WHERE token_hash = ?", (_token_hash(token),))
+
+
+def end_all_sessions(db, user_id):
+    """Log out every device of this account."""
+    db.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
