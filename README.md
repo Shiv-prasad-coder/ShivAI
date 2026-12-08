@@ -1,5 +1,7 @@
 # ShivAI
 
+[![Tests](https://github.com/Shiv-prasad-coder/ShivAI/actions/workflows/tests.yml/badge.svg)](https://github.com/Shiv-prasad-coder/ShivAI/actions/workflows/tests.yml)
+
 A chatbot built from scratch, without any external AI service or API key.
 
 - **Knowledge base:** answers by finding the closest of 8,000+ question/answer pairs (TF-IDF search with typo correction).
@@ -55,12 +57,28 @@ add and verify an email at their next login.
 
 ## Tests
 
+All tests run automatically on GitHub for every push (see the **Actions** tab;
+the badge at the top shows the latest result). To run them yourself:
+
 ```powershell
-venv\Scripts\python -m unittest test_auth test_email_codes test_auth_ui   # accounts, email codes, login, sign-up
+$env:SHIVAI_OFFLINE = "1"   # don't depend on live websites
 venv\Scripts\python test_picture_requests.py
 venv\Scripts\python test_normalize.py
 venv\Scripts\python test_code_explainer.py
+venv\Scripts\python -m unittest test_live test_suggestions test_knowledge
+venv\Scripts\python -m unittest test_auth test_email_codes test_sessions test_auth_ui
 ```
+
+| Suite | Covers |
+|---|---|
+| `test_picture_requests.py` | 250+ ways of asking for pictures |
+| `test_normalize.py` | Chat-speak, greeting typos, Hinglish |
+| `test_code_explainer.py` | Code detection and explanations |
+| `test_live.py` | Currency, news, world time, local time |
+| `test_suggestions.py` | Follow-up buttons |
+| `test_knowledge.py` | Unanswered questions and the admin panel |
+| `test_auth.py`, `test_email_codes.py`, `test_sessions.py` | Accounts, email codes, password reset, "remember me" |
+| `test_auth_ui.py` | Log in, sign up and chat history in the real app |
 
 ## Run locally
 

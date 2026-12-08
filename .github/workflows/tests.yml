@@ -1,0 +1,44 @@
+# Runs every ShivAI test on each push to main and on pull requests.
+# Results: the "Actions" tab on GitHub, and the ✅/❌ next to each commit.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:  # "Run workflow" button on the Actions tab
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SHIVAI_OFFLINE: "1"        # never depend on live websites in tests
+      PYTHONIOENCODING: utf-8
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install packages
+        run: pip install -r requirements.txt
+
+      - name: Picture requests, chat-speak and code explainer
+        run: |
+          python test_picture_requests.py
+          python test_normalize.py
+          python test_code_explainer.py
+
+      - name: Live data, suggestions and knowledge base
+        run: python -m unittest -v test_live test_suggestions test_knowledge
+
+      - name: Accounts, email codes and sessions
+        run: python -m unittest -v test_auth test_email_codes test_sessions
+
+      - name: Login and sign-up in the app
+        run: python -m unittest -v test_auth_ui
