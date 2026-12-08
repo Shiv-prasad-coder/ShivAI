@@ -1,0 +1,41 @@
+# ShivAI + a Postgres database on one machine.
+#
+#   docker compose up -d --build   -> http://localhost:8501
+#   docker compose logs -f app
+#   docker compose down            (add -v to also delete the database)
+#
+# Optional settings go in a ".env" file next to this one (never commit it):
+#   POSTGRES_PASSWORD=...  ADMIN_PASSWORD=...  SMTP_USER=...  SMTP_PASSWORD=...
+
+services:
+  app:
+    build: .
+    image: shivai
+    ports:
+      - "8501:8501"
+    environment:
+      DATABASE_URL: postgresql://shivai:${POSTGRES_PASSWORD:-shivai}@db:5432/shivai?sslmode=disable
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: shivai
+      POSTGRES_DB: shivai
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-shivai}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shivai -d shivai"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  db-data:

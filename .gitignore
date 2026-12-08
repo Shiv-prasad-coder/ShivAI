@@ -20,8 +20,9 @@ dataset/*before_expansion*.txt
 .DS_Store
 Thumbs.db
 
-# Local secrets (Streamlit)
+# Local secrets (Streamlit, docker-compose)
 .streamlit/secrets.toml
+.env
 
 # User feedback (contains visitors' questions)
 feedback/

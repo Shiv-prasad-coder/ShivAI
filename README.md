@@ -1,6 +1,6 @@
 # ShivAI
 
-[![Tests](https://github.com/Shiv-prasad-coder/ShivAI/actions/workflows/tests.yml/badge.svg)](https://github.com/Shiv-prasad-coder/ShivAI/actions/workflows/tests.yml)
+[![CI/CD](https://github.com/Shiv-prasad-coder/ShivAI/actions/workflows/tests.yml/badge.svg)](https://github.com/Shiv-prasad-coder/ShivAI/actions/workflows/tests.yml)
 
 A chatbot built from scratch, without any external AI service or API key.
 
@@ -58,8 +58,9 @@ add and verify an email at their next login.
 
 ## Tests
 
-All tests run automatically on GitHub for every push (see the **Actions** tab;
-the badge at the top shows the latest result). To run them yourself:
+All tests run automatically on GitHub for every push, as the first stage of the
+CI/CD pipeline (see the **Actions** tab; the badge at the top shows the latest
+result). To run them yourself:
 
 ```powershell
 $env:SHIVAI_OFFLINE = "1"   # don't depend on live websites
@@ -84,6 +85,38 @@ venv\Scripts\python -m unittest test_llm
 | `test_auth.py`, `test_email_codes.py`, `test_sessions.py` | Accounts, email codes, password reset, "remember me" |
 | `test_auth_ui.py` | Log in, sign up and chat history in the real app |
 | `test_llm.py` | The ready-trained AI model and which questions go to it |
+
+## Docker, Kubernetes and CI/CD
+
+Every push runs the pipeline on GitHub (`.github/workflows/tests.yml`):
+**tests → build the Docker image →** on `main`, publish it as
+`ghcr.io/shiv-prasad-coder/shivai:latest`.
+
+| File | Purpose |
+|---|---|
+| `Dockerfile` | The image (runs as a normal user, with a health check) |
+| `docker-compose.yml` | ShivAI + a Postgres database on one machine |
+| `deploy/k8s.yaml` | Kubernetes: 2 replicas behind a Service |
+
+**Docker** (Docker Engine is free; on Windows it runs in WSL):
+
+```bash
+docker compose up -d --build                              # http://localhost:8501
+docker run -p 8501:8501 ghcr.io/shiv-prasad-coder/shivai:latest   # or the published image
+```
+
+**Kubernetes:**
+
+```bash
+kubectl create secret generic shivai-secrets \
+  --from-literal=DATABASE_URL='postgresql://user:password@host/db?sslmode=require'
+kubectl apply -f deploy/k8s.yaml
+kubectl port-forward svc/shivai 8501:80                    # http://localhost:8501
+```
+
+Replicas share the database (accounts, chats, added answers). Each visitor stays on
+one replica (`sessionAffinity: ClientIP`), because Streamlit keeps an open chat in
+that replica's memory.
 
 ## Run locally
 

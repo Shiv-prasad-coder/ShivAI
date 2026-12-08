@@ -1,0 +1,17 @@
+# Only the app's code and data go into the image: no secrets, no training files.
+.git
+.github
+venv
+__pycache__
+*.pyc
+.env
+.streamlit/secrets.toml
+data/
+feedback/
+models/
+*.pth
+checkpoints_small_64x2/
+train_log.txt
+*.zip
+test_*.py
+deploy/

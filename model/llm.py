@@ -26,6 +26,7 @@ When the AI can't answer, ShivAI simply answers as it did without it.
 import json
 import os
 import re
+import socket
 import tempfile
 import threading
 import time
@@ -48,7 +49,13 @@ COOLDOWNS = [3600, 6 * 3600, 24 * 3600]   # rest after the 1st, 2nd, 3rd+ crash
 CRASH_MEMORY_SECONDS = 24 * 3600         # crashes older than this are forgotten
 MAX_ERRORS = 3
 ERROR_REST_SECONDS = 3600
-HEALTH = "ai_health"       # name of the saved health record
+# Name of the saved health record. With several replicas sharing one database
+# each needs its own (else one replica's "busy" looks like a crash to the
+# others): SHIVAI_INSTANCE=hostname uses the container's name.
+_INSTANCE = os.environ.get("SHIVAI_INSTANCE", "").strip()
+if _INSTANCE.lower() == "hostname":
+    _INSTANCE = socket.gethostname()
+HEALTH = f"ai_health:{_INSTANCE}" if _INSTANCE else "ai_health"
 _HEALTH_FILE = Path(tempfile.gettempdir()) / "shivai_ai_health.json"
 
 SYSTEM_PROMPT = (

@@ -3,6 +3,7 @@
 import hmac
 import html
 import json
+import os
 import re
 import time
 from datetime import datetime
@@ -744,7 +745,10 @@ def render_follow_up_buttons():
 
 
 def get_admin_password():
-    """The admin password from Streamlit secrets, or None when not configured."""
+    """The admin password from the ADMIN_PASSWORD environment variable (containers)
+    or Streamlit secrets, or None when not configured."""
+    if os.environ.get("ADMIN_PASSWORD"):
+        return os.environ["ADMIN_PASSWORD"]
     try:
         return st.secrets.get("admin_password")
     except Exception:  # no secrets file

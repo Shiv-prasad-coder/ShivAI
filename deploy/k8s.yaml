@@ -1,0 +1,58 @@
+# ShivAI on Kubernetes: 2 replicas behind one Service.
+#
+#   kubectl create secret generic shivai-secrets \
+#     --from-literal=DATABASE_URL='postgresql://user:password@host/db?sslmode=require' \
+#     --from-literal=ADMIN_PASSWORD='<admin password>'
+#   kubectl apply -f deploy/k8s.yaml
+#   kubectl get pods                       (2 replicas)
+#   kubectl port-forward svc/shivai 8501:80   -> http://localhost:8501
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shivai
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: shivai
+  template:
+    metadata:
+      labels:
+        app: shivai
+    spec:
+      containers:
+        - name: shivai
+          image: ghcr.io/shiv-prasad-coder/shivai:latest
+          ports:
+            - containerPort: 8501
+          env:
+            - name: SHIVAI_INSTANCE      # each replica keeps its own AI health record
+              value: hostname
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef: {name: shivai-secrets, key: DATABASE_URL}
+            - name: ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: shivai-secrets, key: ADMIN_PASSWORD, optional: true}
+          readinessProbe:
+            httpGet: {path: /_stcore/health, port: 8501}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /_stcore/health, port: 8501}
+            initialDelaySeconds: 60
+            periodSeconds: 20
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {memory: 1536Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: shivai
+spec:
+  selector:
+    app: shivai
+  sessionAffinity: ClientIP   # a visitor's chat lives in one replica's memory
+  ports:
+    - port: 80
+      targetPort: 8501
