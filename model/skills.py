@@ -1,10 +1,12 @@
-"""Built-in skills for questions a fixed dataset can't answer (math, date/time)."""
+"""Built-in skills for questions a fixed dataset can't answer (units, math, date/time)."""
 
 import ast
 import operator
 import re
 from datetime import datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from model.units import unit_answer
 
 _OPERATORS = {
     ast.Add: operator.add,
@@ -123,7 +125,7 @@ def _now_in(tz):
 def skill_answer(question, tz=None):
     """Return an answer string if a built-in skill handles the question, else None.
     tz: the visitor's timezone name, so "what time is it" uses their clock."""
-    return _math_answer(question) or _datetime_answer(question, tz)
+    return unit_answer(question) or _math_answer(question) or _datetime_answer(question, tz)
 
 
 if __name__ == "__main__":

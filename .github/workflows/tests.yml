@@ -34,8 +34,8 @@ jobs:
           python test_normalize.py
           python test_code_explainer.py
 
-      - name: Live data, suggestions and knowledge base
-        run: python -m unittest -v test_live test_suggestions test_knowledge
+      - name: Live data, units, suggestions and knowledge base
+        run: python -m unittest -v test_live test_units test_suggestions test_knowledge
 
       - name: Accounts, email codes and sessions
         run: python -m unittest -v test_auth test_email_codes test_sessions

@@ -5,7 +5,7 @@
 A chatbot built from scratch, without any external AI service or API key.
 
 - **Knowledge base:** answers by finding the closest of 8,000+ question/answer pairs (TF-IDF search with typo correction).
-- **Skills:** arithmetic and the current date/time.
+- **Skills:** arithmetic, unit conversion ("5 km to miles", "100 f to c") and the current date/time.
 - **Files:** reads PDF, Word, text, code and CSV files, then summarizes them and answers questions with the most relevant sentences.
 - **Images:** reports size, main colors, brightness and camera details.
 - **Internet (optional, no keys):** Wikipedia answers, picture search (Openverse / Wikimedia Commons), weather (Open-Meteo), definitions (Free Dictionary API).
@@ -65,7 +65,7 @@ $env:SHIVAI_OFFLINE = "1"   # don't depend on live websites
 venv\Scripts\python test_picture_requests.py
 venv\Scripts\python test_normalize.py
 venv\Scripts\python test_code_explainer.py
-venv\Scripts\python -m unittest test_live test_suggestions test_knowledge
+venv\Scripts\python -m unittest test_live test_units test_suggestions test_knowledge
 venv\Scripts\python -m unittest test_auth test_email_codes test_sessions test_auth_ui
 ```
 
@@ -75,7 +75,8 @@ venv\Scripts\python -m unittest test_auth test_email_codes test_sessions test_au
 | `test_normalize.py` | Chat-speak, greeting typos, Hinglish |
 | `test_code_explainer.py` | Code detection and explanations |
 | `test_live.py` | Currency, news, world time, local time |
-| `test_suggestions.py` | Follow-up buttons |
+| `test_units.py` | Unit conversion |
+| `test_suggestions.py` | Follow-up buttons and Wikipedia look-ups |
 | `test_knowledge.py` | Unanswered questions and the admin panel |
 | `test_auth.py`, `test_email_codes.py`, `test_sessions.py` | Accounts, email codes, password reset, "remember me" |
 | `test_auth_ui.py` | Log in, sign up and chat history in the real app |
