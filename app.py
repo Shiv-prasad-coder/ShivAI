@@ -21,7 +21,7 @@ from model.normalize import normalize
 from model.code_explainer import explain as explain_code, extract_code
 from model.intents import looks_like_long_text, upcoming_content
 from account_ui import database, render_account_sidebar, render_chat_list, reset_chat, save_message
-from model import knowledge, live
+from model import knowledge, live, stackoverflow
 from model.suggestions import clean_name, follow_ups
 
 st.set_page_config(page_title="ShivAI", page_icon="🤖", layout="centered")
@@ -159,6 +159,7 @@ BADGES = {
     "code": ("b-skill", "💻 Code explainer"),
     "currency": ("b-web", "💱 Frankfurter · ECB rates"),
     "news": ("b-web", "📰 Google News"),
+    "stackoverflow": ("b-web", "💻 Stack Overflow"),
     "world-time": ("b-skill", "🕒 World clock"),
 }
 CODE_FILE_LANGUAGES = {"py": "python", "js": "javascript", "ts": "javascript", "java": "java",
@@ -477,6 +478,12 @@ def get_answer(question):
             from_article = follow_up_from_article()
             if from_article:
                 return from_article
+
+    # Knowledge base unsure about a coding question: try Stack Overflow
+    if source != "dataset" and online and stackoverflow.is_coding_question(resolved):
+        from_stackoverflow = stackoverflow.answer(resolved)
+        if from_stackoverflow:
+            return from_stackoverflow, "stackoverflow", []
 
     # Knowledge base unsure or clueless: try Wikipedia
     if source != "dataset" and online:
