@@ -10,11 +10,27 @@ from Hugging Face on first use; no API key. Two ways to run it:
 
 Turn it off with SHIVAI_AI=off (environment or Streamlit secrets). Tests set
 SHIVAI_OFFLINE, which also turns it off.
+
+It also protects the site by itself, so it never stops other users:
+- It loads in the background when the site starts, and only with enough
+  free memory; each answer also needs some free memory.
+- If the site stops while the AI is loading or answering (e.g. out of
+  memory), the next start notices and keeps the AI off for 1 hour, then
+  6 hours, then a day if it keeps happening. Then it tries again by itself.
+- Answers stop after ANSWER_SECONDS; nobody waits more than QUEUE_SECONDS
+  behind another user's answer.
+- After MAX_ERRORS errors in a row it rests for an hour.
+When the AI can't answer, ShivAI simply answers as it did without it.
 """
 
+import json
 import os
 import re
+import tempfile
 import threading
+import time
+from datetime import datetime, timezone
+from pathlib import Path
 
 REPO = "Qwen/Qwen2.5-0.5B-Instruct"
 GGUF_REPO = "Qwen/Qwen2.5-0.5B-Instruct-GGUF"
@@ -22,6 +38,18 @@ GGUF_FILE = "qwen2.5-0.5b-instruct-q4_k_m.gguf"
 MAX_TOKENS = 300
 HISTORY_MESSAGES = 4   # earlier messages sent along, so follow-ups make sense
 HISTORY_CHARS = 600    # per message
+
+LOAD_NEEDS_MB = 700        # free memory needed to load the model
+ANSWER_NEEDS_MB = 200      # ... and to write an answer
+ANSWER_SECONDS = 45        # an answer stops after this long
+QUEUE_SECONDS = 20         # longest wait behind another user's answer
+LOAD_WAIT_SECONDS = 30     # longest wait for a model that is still loading
+COOLDOWNS = [3600, 6 * 3600, 24 * 3600]   # rest after the 1st, 2nd, 3rd+ crash
+CRASH_MEMORY_SECONDS = 24 * 3600         # crashes older than this are forgotten
+MAX_ERRORS = 3
+ERROR_REST_SECONDS = 3600
+HEALTH = "ai_health"       # name of the saved health record
+_HEALTH_FILE = Path(tempfile.gettempdir()) / "shivai_ai_health.json"
 
 SYSTEM_PROMPT = (
     "You are ShivAI, a friendly and helpful assistant. Answer clearly and briefly, "
@@ -48,8 +76,14 @@ _CONTINUE = re.compile(
     r"can you (make|explain|add|change|shorten|expand)|change (it|the)|add )",
     re.IGNORECASE)
 
-_lock = threading.Lock()
+_load_lock = threading.Lock()    # one model load at a time
+_run_lock = threading.Lock()     # one answer at a time: the model isn't thread-safe
+_start_lock = threading.Lock()
 _backend = None      # ("llama", Llama) or ("transformers", (tokenizer, model)) or ("none", reason)
+_loader = None       # the background loading thread
+_store = None        # where the health record is kept (the database), else a file
+_crash_checked = False
+_errors_in_row = 0
 
 
 def enabled():
@@ -76,42 +110,206 @@ def is_continuation(question):
     return bool(_CONTINUE.search(question.strip()))
 
 
+# ------------------------------------------------------------------ health --
+
+def _read_health():
+    if _store is not None:
+        try:
+            return _store.get_state(HEALTH, {}) or {}
+        except Exception:
+            pass
+    try:
+        return json.loads(_HEALTH_FILE.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def _write_health(health):
+    if _store is not None:
+        try:
+            _store.set_state(HEALTH, health)
+            return
+        except Exception:
+            pass
+    try:
+        _HEALTH_FILE.write_text(json.dumps(health))
+    except OSError:
+        pass
+
+
+def _update_health(**changes):
+    health = _read_health()
+    health.update(changes)
+    _write_health(health)
+    return health
+
+
+def _notice_previous_crash(now=None):
+    """If the last run stopped while the AI was busy, rest for a while."""
+    now = now or time.time()
+    health = _read_health()
+    if not health.get("busy_since"):
+        return
+    crashes = health.get("crashes", 0)
+    if now - health.get("last_crash", 0) > CRASH_MEMORY_SECONDS:
+        crashes = 0
+    crashes += 1
+    pause = COOLDOWNS[min(crashes, len(COOLDOWNS)) - 1]
+    health.update(busy_since=None, crashes=crashes, last_crash=now, off_until=now + pause,
+                  reason=f"the site stopped while the AI was {health.get('busy_with') or 'working'}")
+    _write_health(health)
+
+
+def _record_error(error):
+    global _errors_in_row
+    _errors_in_row += 1
+    if _errors_in_row >= MAX_ERRORS:
+        _errors_in_row = 0
+        _update_health(off_until=time.time() + ERROR_REST_SECONDS,
+                       reason=f"{MAX_ERRORS} errors in a row ({type(error).__name__})")
+
+
+def free_memory_mb():
+    """Free memory in MB (Linux, aware of the container's limit), or None if unknown."""
+    values = []
+    try:
+        with open("/proc/meminfo") as file:
+            for line in file:
+                if line.startswith("MemAvailable:"):
+                    values.append(int(line.split()[1]) / 1024)
+    except (OSError, ValueError, IndexError):
+        pass
+    for folder, limit_name, usage_name, cache_name in (
+            ("/sys/fs/cgroup", "memory.max", "memory.current", "inactive_file"),
+            ("/sys/fs/cgroup/memory", "memory.limit_in_bytes", "memory.usage_in_bytes",
+             "total_inactive_file")):
+        try:
+            limit = Path(folder, limit_name).read_text().strip()
+            usage = int(Path(folder, usage_name).read_text())
+        except (OSError, ValueError):
+            continue
+        if limit == "max" or int(limit) >= 1 << 50:   # no limit set
+            break
+        cache = 0  # file cache that can be freed doesn't count as used
+        try:
+            for line in Path(folder, "memory.stat").read_text().splitlines():
+                name, _, value = line.partition(" ")
+                if name == cache_name:
+                    cache = int(value)
+        except (OSError, ValueError):
+            pass
+        values.append((int(limit) - usage + cache) / 2 ** 20)
+        break
+    return min(values) if values else None
+
+
+def usable(now=None):
+    """(True, "ready"/"loading") if the AI may be used now, else (False, why)."""
+    if not enabled():
+        return False, "turned off"
+    now = now or time.time()
+    health = _read_health()
+    if health.get("off_until", 0) > now:
+        until = datetime.fromtimestamp(health["off_until"], timezone.utc).strftime("%d %b %H:%M UTC")
+        return False, f"resting until {until}: {health.get('reason', 'a problem')}"
+    if _backend is not None and _backend[0] == "none":
+        return False, f"can't run here ({_backend[1]})"
+    free = free_memory_mb()
+    needed = ANSWER_NEEDS_MB if _backend else LOAD_NEEDS_MB
+    if free is not None and free < needed:
+        return False, f"not enough free memory ({free:.0f} MB free, needs {needed} MB)"
+    return True, "ready" if _backend else "loading"
+
+
+def status():
+    """One line for the admin panel."""
+    ok, why = usable()
+    if ok and why == "ready":
+        name = {"llama": "llama.cpp", "transformers": "PyTorch"}[_backend[0]]
+        return f"✅ Ready ({name})"
+    if ok:
+        return "⏳ Loading in the background"
+    return {"turned off": "⛔ Turned off"}.get(why, f"😴 Not in use: {why}")
+
+
+def wake_up():
+    """Admin: end a rest early."""
+    global _errors_in_row
+    _errors_in_row = 0
+    _update_health(off_until=0, reason=None)
+
+
+# ----------------------------------------------------------------- loading --
+
+def start(store=None):
+    """Call when the app runs: keeps the health record in `store` (the
+    database), notices a crash of the previous run, and starts loading the
+    model in the background. Cheap to call again."""
+    global _store, _crash_checked, _loader
+    with _start_lock:
+        if store is not None:
+            _store = store
+        if not _crash_checked:
+            _crash_checked = True
+            _notice_previous_crash()
+        if _backend is None and (_loader is None or not _loader.is_alive()) and usable()[0]:
+            _loader = threading.Thread(target=_load, name="shivai-ai-loader", daemon=True)
+            _loader.start()
+
+
+def _ready_engine():
+    """The loaded model, waiting a little for one still loading; None if not ready."""
+    if _backend is None:
+        start()
+        if _loader is not None:
+            _loader.join(LOAD_WAIT_SECONDS)
+    if _backend is None or _backend[0] == "none":
+        return None
+    return _backend
+
+
 def _load():
-    """Load the model once (the first call takes a while: download + load)."""
+    """Load the model once (the first time also downloads it)."""
     global _backend
-    with _lock:
+    with _load_lock:
         if _backend is not None:
             return _backend
-        errors = []
+        if not usable()[0]:        # e.g. not enough memory: try again later
+            return None
+        _update_health(busy_since=time.time(), busy_with="loading")
         try:
-            from huggingface_hub import hf_hub_download
-            from llama_cpp import Llama
-
-            path = hf_hub_download(GGUF_REPO, GGUF_FILE)
-            threads = max(1, min(4, os.cpu_count() or 1))
-            _backend = ("llama", Llama(model_path=path, n_ctx=2048, n_threads=threads, verbose=False))
-            return _backend
-        except Exception as error:  # not installed, or blocked (Windows Application Control)
-            errors.append(f"llama.cpp: {type(error).__name__}")
-        try:
-            import torch
-            from transformers import AutoModelForCausalLM, AutoTokenizer
-
-            torch.set_num_threads(max(1, min(4, os.cpu_count() or 1)))
-            tokenizer = AutoTokenizer.from_pretrained(REPO)
-            model = AutoModelForCausalLM.from_pretrained(REPO, dtype=torch.float32, use_kernels=False)
-            model.eval()
-            _backend = ("transformers", (tokenizer, model))
-            return _backend
-        except Exception as error:
-            errors.append(f"transformers: {type(error).__name__}")
-        _backend = ("none", "; ".join(errors))
+            _backend = _open_engine()
+        finally:
+            _update_health(busy_since=None, busy_with=None)
         return _backend
 
 
-def available():
-    """True if the model can run here (loads it on first call)."""
-    return enabled() and _load()[0] != "none"
+def _open_engine():
+    errors = []
+    try:
+        from huggingface_hub import hf_hub_download
+        from llama_cpp import Llama
+
+        path = hf_hub_download(GGUF_REPO, GGUF_FILE)
+        threads = max(1, min(4, os.cpu_count() or 1))
+        return "llama", Llama(model_path=path, n_ctx=2048, n_threads=threads, verbose=False)
+    except Exception as error:  # not installed, or blocked (Windows Application Control)
+        errors.append(f"llama.cpp: {type(error).__name__}")
+    try:
+        import torch
+        from transformers import AutoModelForCausalLM, AutoTokenizer
+
+        torch.set_num_threads(max(1, min(4, os.cpu_count() or 1)))
+        tokenizer = AutoTokenizer.from_pretrained(REPO)
+        model = AutoModelForCausalLM.from_pretrained(REPO, dtype=torch.float32, use_kernels=False)
+        model.eval()
+        return "transformers", (tokenizer, model)
+    except Exception as error:
+        errors.append(f"transformers: {type(error).__name__}")
+    return "none", "; ".join(errors)
+
+
+# --------------------------------------------------------------- answering --
 
 
 def build_messages(question, history=()):
@@ -133,21 +331,44 @@ def _shorten(text):
 
 
 def answer(question, history=()):
-    """The model's answer, or None if the model isn't available."""
-    if not enabled():
+    """The model's answer, or None whenever the AI can't answer safely right
+    now (turned off, resting, low memory, busy, still loading, error)."""
+    global _errors_in_row
+    if not usable()[0]:
         return None
-    kind, engine = _load()
-    if kind == "none":
+    engine = _ready_engine()
+    if engine is None:
         return None
-    messages = build_messages(question, history)
-    with _lock:  # one answer at a time: the model isn't thread-safe
-        if kind == "llama":
-            result = engine.create_chat_completion(messages=messages, max_tokens=MAX_TOKENS,
-                                                   temperature=0.3, repeat_penalty=1.1)
-            text = result["choices"][0]["message"]["content"]
-        else:
-            text = _generate_transformers(engine, messages)
-    return clean(text)
+    if not _run_lock.acquire(timeout=QUEUE_SECONDS):
+        return None  # someone else's answer is taking long: don't keep this user waiting
+    try:
+        if not usable()[0]:  # memory may have run low meanwhile
+            return None
+        _update_health(busy_since=time.time(), busy_with="answering")
+        try:
+            text = _generate(engine, build_messages(question, history))
+        except Exception as error:
+            _record_error(error)
+            return None
+        finally:
+            _update_health(busy_since=None, busy_with=None)
+        _errors_in_row = 0
+        return clean(text)
+    finally:
+        _run_lock.release()
+
+
+def _generate(engine, messages):
+    kind, model = engine
+    if kind == "llama":
+        started, parts = time.monotonic(), []
+        for chunk in model.create_chat_completion(messages=messages, max_tokens=MAX_TOKENS,
+                                                  temperature=0.3, repeat_penalty=1.1, stream=True):
+            parts.append(chunk["choices"][0].get("delta", {}).get("content") or "")
+            if time.monotonic() - started > ANSWER_SECONDS:
+                break
+        return "".join(parts)
+    return _generate_transformers(model, messages)
 
 
 def _generate_transformers(engine, messages):
@@ -158,7 +379,7 @@ def _generate_transformers(engine, messages):
                                            return_tensors="pt", return_dict=True)
     with torch.no_grad():
         output = model.generate(**inputs, max_new_tokens=MAX_TOKENS, do_sample=False,
-                                repetition_penalty=1.1)
+                                repetition_penalty=1.1, max_time=ANSWER_SECONDS)
     return tokenizer.decode(output[0][inputs["input_ids"].shape[1]:], skip_special_tokens=True)
 
 

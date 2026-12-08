@@ -85,6 +85,13 @@ SCHEMA = [
         extra TEXT,
         created_at TEXT NOT NULL
     )""",
+    # Small app-wide values that must survive restarts (e.g. the AI model's health)
+    """CREATE TABLE IF NOT EXISTS app_state (
+        id {id_type},
+        name TEXT NOT NULL UNIQUE,
+        value TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    )""",
     "CREATE INDEX IF NOT EXISTS idx_conversations_user ON conversations(user_id, updated_at)",
     "CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id, id)",
 ]
@@ -277,6 +284,21 @@ class Database:
                 message.update(json.loads(row["extra"]))
             messages.append(message)
         return messages
+
+    # ----- app-wide values ---------------------------------------------
+
+    def get_state(self, name, default=None):
+        """A JSON value saved with set_state, or default."""
+        row = self.query_one("SELECT value FROM app_state WHERE name = ?", (name,))
+        return json.loads(row["value"]) if row else default
+
+    def set_state(self, name, value):
+        text, stamp = json.dumps(value), now_iso()
+        if self.query_one("SELECT id FROM app_state WHERE name = ?", (name,)):
+            self.execute("UPDATE app_state SET value = ?, updated_at = ? WHERE name = ?", (text, stamp, name))
+        else:
+            self.execute("INSERT INTO app_state (name, value, updated_at) VALUES (?, ?, ?)",
+                         (name, text, stamp))
 
     def delete_conversation(self, user_id, conversation_id):
         if not self.owns_conversation(user_id, conversation_id):

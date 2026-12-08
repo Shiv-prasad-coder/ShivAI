@@ -764,6 +764,12 @@ def admin_dialog():
     if db is None:
         st.error("The database is unavailable.")
         return
+    c1, c2 = st.columns([4, 1])
+    c1.markdown(f"**🤖 AI model:** {llm.status()}")
+    if "resting" in llm.status() and c2.button("Wake up", key="ai-wake-up",
+                                               help="End the AI's rest now"):
+        llm.wake_up()
+        st.rerun()
     unanswered_tab, answers_tab, feedback_tab = st.tabs(
         ["❓ Unanswered questions", "📚 Added answers", "👍👎 Feedback"])
 
@@ -866,6 +872,11 @@ def render_admin_panel():
 
 
 # ---------------------------------------------------------------- sidebar --
+
+# The AI model: notice a crash of the last run and start loading in the
+# background (only when internet use is on; cheap after the first time)
+if state.get("use_internet", True):
+    llm.start(database())
 
 with st.sidebar:
     st.markdown('<div class="side-brand">🤖 <span>ShivAI</span></div>', unsafe_allow_html=True)

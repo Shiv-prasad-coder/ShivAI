@@ -4,6 +4,7 @@ Run:  python -m unittest test_llm -v
 The real model is never loaded: its answers are faked.
 """
 
+import json
 import os
 import tempfile
 import unittest
@@ -78,30 +79,219 @@ class CleanTests(unittest.TestCase):
         self.assertIsNone(llm.clean(None))
 
 
-class SwitchTests(unittest.TestCase):
+REAL_ENABLED, REAL_FREE_MEMORY, REAL_LOAD = llm.enabled, llm.free_memory_mb, llm._load
+
+
+class FakeStore:
+    """Stands in for the database's get_state/set_state."""
+
+    def __init__(self):
+        self.values = {}
+
+    def get_state(self, name, default=None):
+        return json.loads(self.values[name]) if name in self.values else default
+
+    def set_state(self, name, value):
+        self.values[name] = json.dumps(value)
+
+
+def streaming(*pieces):
+    """A fake llama.cpp engine that streams these pieces of text."""
+    engine = mock.Mock()
+    engine.create_chat_completion.side_effect = lambda **kwargs: iter(
+        [{"choices": [{"delta": {"content": piece}}]} for piece in pieces])
+    return engine
+
+
+class GuardedTestCase(unittest.TestCase):
+    """Each test gets a clean AI module: no model, fresh health record, AI on."""
+
+    def setUp(self):
+        self.store = FakeStore()
+        for name, value in [("_backend", None), ("_store", self.store), ("_loader", None),
+                            ("_crash_checked", False), ("_errors_in_row", 0)]:
+            patcher = mock.patch.object(llm, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        # _load: never load (or download) the real model in tests
+        for target, kwargs in [("enabled", {"return_value": True}),
+                               ("free_memory_mb", {"return_value": None}),
+                               ("_load", {"return_value": None})]:
+            patcher = mock.patch.object(llm, target, **kwargs)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def health(self):
+        return self.store.get_state(llm.HEALTH, {})
+
+    def use_engine(self, engine):
+        llm._backend = ("llama", engine)
+
+
+class SwitchTests(GuardedTestCase):
     def test_off_in_tests_and_by_setting(self):
-        with mock.patch.dict(os.environ, {"SHIVAI_OFFLINE": "1"}):
-            self.assertFalse(llm.enabled())
-            self.assertIsNone(llm.answer("anything"))
-        with mock.patch.dict(os.environ, {"SHIVAI_AI": "off"}):
-            os.environ.pop("SHIVAI_OFFLINE", None)
-            self.assertFalse(llm.enabled())
+        with mock.patch.object(llm, "enabled", REAL_ENABLED):
+            with mock.patch.dict(os.environ, {"SHIVAI_OFFLINE": "1"}):
+                self.assertFalse(llm.enabled())
+                self.assertIsNone(llm.answer("anything"))
+                self.assertIn("Turned off", llm.status())
+            with mock.patch.dict(os.environ, {"SHIVAI_AI": "off"}):
+                offline = os.environ.pop("SHIVAI_OFFLINE", None)
+                try:
+                    self.assertFalse(llm.enabled())
+                finally:
+                    if offline:
+                        os.environ["SHIVAI_OFFLINE"] = offline
 
     def test_falls_back_when_no_engine_can_load(self):
-        with mock.patch.object(llm, "_backend", ("none", "llama.cpp: blocked")), \
-                mock.patch.object(llm, "enabled", return_value=True):
-            self.assertIsNone(llm.answer("hello"))
-            self.assertFalse(llm.available())
+        llm._backend = ("none", "llama.cpp: blocked")
+        self.assertIsNone(llm.answer("hello"))
+        self.assertIn("can't run here", llm.status())
 
     def test_llama_backend_is_called_with_the_messages(self):
-        engine = mock.Mock()
-        engine.create_chat_completion.return_value = {"choices": [{"message": {"content": "Tokyo."}}]}
-        with mock.patch.object(llm, "_backend", ("llama", engine)), \
-                mock.patch.object(llm, "enabled", return_value=True):
-            self.assertEqual(llm.answer("capital of japan?", [("user", "hi")]), "Tokyo.")
+        engine = streaming("Tok", "yo.")
+        self.use_engine(engine)
+        self.assertEqual(llm.answer("capital of japan?", [("user", "hi")]), "Tokyo.")
         sent = engine.create_chat_completion.call_args.kwargs["messages"]
         self.assertEqual(sent[-1]["content"], "capital of japan?")
         self.assertEqual(sent[1]["content"], "hi")
+        self.assertIn("Ready", llm.status())
+
+
+class CrashProtectionTests(GuardedTestCase):
+    def crash_while(self, what, now):
+        """The site stopped while the AI was busy, then started again."""
+        self.store.set_state(llm.HEALTH, {**self.health(), "busy_since": now - 5, "busy_with": what})
+        llm._crash_checked = False
+        with mock.patch.object(llm.time, "time", return_value=now):
+            llm.start(self.store)
+
+    def test_a_crash_rests_the_ai_for_an_hour(self):
+        now = 1_000_000
+        self.crash_while("answering", now)
+        health = self.health()
+        self.assertEqual(health["off_until"], now + 3600)
+        self.assertIsNone(health["busy_since"])
+        self.assertIn("answering", health["reason"])
+        ok, why = llm.usable(now=now + 10)
+        self.assertFalse(ok)
+        self.assertIn("resting until", why)
+        self.assertTrue(llm.usable(now=now + 3601)[0])
+
+    def test_repeated_crashes_rest_longer(self):
+        now = 1_000_000
+        for hours in (1, 6, 24):
+            self.crash_while("loading", now)
+            self.assertEqual(self.health()["off_until"], now + hours * 3600)
+            now += hours * 3600 + 60   # crashes again soon after waking up
+
+    def test_old_crashes_are_forgotten(self):
+        self.crash_while("answering", 1_000_000)
+        self.crash_while("answering", 1_000_000 + 2 * 24 * 3600)
+        self.assertEqual(self.health()["crashes"], 1)
+
+    def test_no_crash_no_rest(self):
+        llm.start(self.store)
+        self.assertNotIn("off_until", self.health())
+
+    def test_no_answer_while_resting_and_wake_up(self):
+        engine = streaming("Hi.")
+        self.use_engine(engine)
+        self.crash_while("answering", llm.time.time())
+        self.assertIsNone(llm.answer("hello"))
+        engine.create_chat_completion.assert_not_called()
+        self.assertIn("resting", llm.status())
+        llm.wake_up()
+        self.assertEqual(llm.answer("hello"), "Hi.")
+
+    def test_busy_while_answering_and_cleared_after(self):
+        seen = []
+
+        def generate(**kwargs):
+            seen.append(self.health().get("busy_with"))
+            return iter([{"choices": [{"delta": {"content": "Done."}}]}])
+
+        engine = mock.Mock()
+        engine.create_chat_completion.side_effect = generate
+        self.use_engine(engine)
+        llm.answer("hello")
+        self.assertEqual(seen, ["answering"])   # a crash here would be noticed next start
+        self.assertIsNone(self.health()["busy_since"])
+
+
+class ResourceTests(GuardedTestCase):
+    def test_not_enough_memory_to_load(self):
+        with mock.patch.object(llm, "free_memory_mb", return_value=300):
+            ok, why = llm.usable()
+            self.assertFalse(ok)
+            self.assertIn("not enough free memory", why)
+            llm.start(self.store)
+            self.assertIsNone(llm._loader)   # didn't even try to load
+
+    def test_not_enough_memory_to_answer(self):
+        engine = streaming("Hi.")
+        self.use_engine(engine)
+        with mock.patch.object(llm, "free_memory_mb", return_value=150):
+            self.assertIsNone(llm.answer("hello"))
+        engine.create_chat_completion.assert_not_called()
+        with mock.patch.object(llm, "free_memory_mb", return_value=500):
+            self.assertEqual(llm.answer("hello"), "Hi.")
+
+    def test_long_answers_are_stopped(self):
+        self.use_engine(streaming("One. ", "Two. ", "Three. ", "Four."))
+        clock = iter(range(0, 1000, 30))   # each piece "takes" 30 seconds
+        with mock.patch.object(llm.time, "monotonic", side_effect=lambda: next(clock)):
+            self.assertEqual(llm.answer("count"), "One. Two.")
+
+    def test_nobody_waits_long_behind_another_answer(self):
+        self.use_engine(streaming("Hi."))
+        with mock.patch.object(llm, "QUEUE_SECONDS", 0.05):
+            llm._run_lock.acquire()
+            try:
+                self.assertIsNone(llm.answer("hello"))
+            finally:
+                llm._run_lock.release()
+            self.assertEqual(llm.answer("hello"), "Hi.")
+
+    def test_repeated_errors_rest_the_ai(self):
+        engine = mock.Mock()
+        engine.create_chat_completion.side_effect = RuntimeError("boom")
+        self.use_engine(engine)
+        for _ in range(llm.MAX_ERRORS):
+            self.assertIsNone(llm.answer("hello"))
+        self.assertIn("errors in a row", self.health()["reason"])
+        self.assertFalse(llm.usable()[0])
+
+    def test_one_error_does_not_rest_the_ai(self):
+        engine = mock.Mock()
+        engine.create_chat_completion.side_effect = [RuntimeError("boom"),
+                                                     iter([{"choices": [{"delta": {"content": "Ok."}}]}])]
+        self.use_engine(engine)
+        self.assertIsNone(llm.answer("hello"))
+        self.assertEqual(llm.answer("hello"), "Ok.")
+
+    def test_model_still_loading_does_not_block(self):
+        with mock.patch.object(llm, "LOAD_WAIT_SECONDS", 0.05), \
+                mock.patch.object(llm, "_load", REAL_LOAD), \
+                mock.patch.object(llm, "_open_engine", side_effect=lambda: llm.time.sleep(1) or ("none", "x")):
+            started = llm.time.monotonic()
+            self.assertIsNone(llm.answer("hello"))
+            self.assertLess(llm.time.monotonic() - started, 0.9)
+            llm._loader.join()
+
+    def test_memory_reading(self):
+        free = REAL_FREE_MEMORY()   # None on Windows; a number on Linux (GitHub Actions)
+        self.assertTrue(free is None or free > 0)
+
+
+class DatabaseStateTests(unittest.TestCase):
+    def test_health_is_kept_in_the_database(self):
+        from model.database import Database
+        db = Database(sqlite_path=":memory:")
+        self.assertEqual(db.get_state("ai_health", {}), {})
+        db.set_state("ai_health", {"off_until": 5})
+        db.set_state("ai_health", {"off_until": 6, "reason": "x"})
+        self.assertEqual(db.get_state("ai_health"), {"off_until": 6, "reason": "x"})
 
 
 class AppRoutingTests(unittest.TestCase):
@@ -118,7 +308,7 @@ class AppRoutingTests(unittest.TestCase):
             self.asked.append((question, list(history)))
             return f"AI answer to: {question}"
 
-        for target, value in [("model.llm.enabled", True)]:
+        for target, value in [("model.llm.enabled", True), ("model.llm.start", None)]:
             patcher = mock.patch(target, return_value=value)
             patcher.start()
             self.addCleanup(patcher.stop)
