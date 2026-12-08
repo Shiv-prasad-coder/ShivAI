@@ -9,3 +9,8 @@ vosk==0.3.45
 numpy==2.5.5
 pg8000==1.31.8
 scramp==1.5.0
+# Ready-trained AI model (Qwen2.5-0.5B, ~400 MB, downloaded on first use).
+# Prebuilt CPU builds come from the extra index (no compiling).
+--extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+llama-cpp-python==0.3.38
+huggingface-hub==2.6.0

@@ -12,6 +12,7 @@ A chatbot built from scratch, without any external AI service or API key.
 - **Conversation memory:** follow-ups such as "when was he born?" are answered from the current topic's Wikipedia article.
 - **Feedback:** 👍/👎 on every answer, with suggested corrections. Set `admin_password` in Streamlit secrets to see them and export new knowledge (`python -m model.feedback --export` locally).
 - **Voice:** speak questions (offline speech recognition with [Vosk](https://alphacephei.com/vosk/); the ~40 MB model downloads on first use) and have answers read aloud by the browser.
+- **Ready-trained AI (no key):** questions nothing above can answer, writing tasks ("write a poem about rain", "give me ideas for…") and how-to questions go to [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) (Apache 2.0), a free open-source model that runs inside ShivAI. Its answers are marked "🤖 AI-generated · may be wrong". Set `SHIVAI_AI = "off"` in secrets to turn it off.
 - **Neural model:** a small GPT-style Transformer trained from scratch in PyTorch (`model/`). It is experimental; the chat app does not depend on it.
 
 ## Accounts and saved chats
@@ -67,6 +68,7 @@ venv\Scripts\python test_normalize.py
 venv\Scripts\python test_code_explainer.py
 venv\Scripts\python -m unittest test_live test_units test_stackoverflow test_suggestions test_knowledge
 venv\Scripts\python -m unittest test_auth test_email_codes test_sessions test_auth_ui
+venv\Scripts\python -m unittest test_llm
 ```
 
 | Suite | Covers |
@@ -81,6 +83,7 @@ venv\Scripts\python -m unittest test_auth test_email_codes test_sessions test_au
 | `test_knowledge.py` | Unanswered questions and the admin panel |
 | `test_auth.py`, `test_email_codes.py`, `test_sessions.py` | Accounts, email codes, password reset, "remember me" |
 | `test_auth_ui.py` | Log in, sign up and chat history in the real app |
+| `test_llm.py` | The ready-trained AI model and which questions go to it |
 
 ## Run locally
 
@@ -88,6 +91,16 @@ venv\Scripts\python -m unittest test_auth test_email_codes test_sessions test_au
 python -m venv venv
 venv\Scripts\python -m pip install -r requirements.txt
 venv\Scripts\python -m streamlit run app.py
+```
+
+### The AI model on your PC
+
+Online, the model runs with llama.cpp (installed by `requirements.txt`). On PCs
+where Windows Application Control blocks llama.cpp's DLL, ShivAI uses PyTorch
+instead (slower, about 2 GB of memory):
+
+```powershell
+venv\Scripts\python -m pip install -r requirements-ai-pc.txt
 ```
 
 ## Train the neural model (optional)

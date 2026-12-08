@@ -1,0 +1,8 @@
+# Runs the ready-trained AI model on a PC where llama.cpp is blocked
+# (Windows Application Control). Uses PyTorch instead; needs about 2 GB of memory.
+#   python -m pip install -r requirements-ai-pc.txt
+# If the optional "kernels" package gets installed and is blocked, remove it:
+#   python -m pip uninstall -y kernels
+-r requirements.txt
+torch==2.15.0
+transformers==5.27.0

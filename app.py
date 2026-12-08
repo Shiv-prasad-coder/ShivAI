@@ -21,7 +21,7 @@ from model.normalize import normalize
 from model.code_explainer import explain as explain_code, extract_code
 from model.intents import looks_like_long_text, upcoming_content
 from account_ui import database, render_account_sidebar, render_chat_list, reset_chat, save_message
-from model import knowledge, live, stackoverflow
+from model import knowledge, live, llm, stackoverflow
 from model.suggestions import clean_name, follow_ups
 
 st.set_page_config(page_title="ShivAI", page_icon="🤖", layout="centered")
@@ -160,6 +160,7 @@ BADGES = {
     "currency": ("b-web", "💱 Frankfurter · ECB rates"),
     "news": ("b-web", "📰 Google News"),
     "stackoverflow": ("b-web", "💻 Stack Overflow"),
+    "ai": ("b-partial", "🤖 AI-generated · may be wrong"),
     "world-time": ("b-skill", "🕒 World clock"),
 }
 CODE_FILE_LANGUAGES = {"py": "python", "js": "javascript", "ts": "javascript", "java": "java",
@@ -449,6 +450,14 @@ def get_answer(question):
     if learned:
         return learned[0], "dataset", []
 
+    # "Write a poem about rain", "give me ideas for ...": a job for the AI model
+    # ... and "make it shorter" right after an AI answer
+    if online and (llm.is_task_request(question)
+                   or (state.last_answer == "ai" and llm.is_continuation(question))):
+        from_ai = ai_answer(question)
+        if from_ai:
+            return from_ai
+
     text, source = respond(resolved)
 
     # For follow-ups, the knowledge base must match what is being asked about
@@ -485,11 +494,26 @@ def get_answer(question):
         if from_stackoverflow:
             return from_stackoverflow, "stackoverflow", []
 
+    # "How do I make tea?": an encyclopedia intro isn't instructions, so the AI
+    # model answers how-to questions before Wikipedia
+    asks_how_to = re.match(r"^(how (to|do i|do you|can i|should i)|what is the best way to)\b",
+                           resolved.strip(), re.IGNORECASE)
+    if source != "dataset" and online and asks_how_to:
+        from_ai = ai_answer(resolved)
+        if from_ai:
+            return from_ai
+
     # Knowledge base unsure or clueless: try Wikipedia
     if source != "dataset" and online:
         from_wikipedia = wikipedia_answer(resolved)
         if from_wikipedia:
             return from_wikipedia
+
+    # Nothing found anywhere: let the AI model answer (marked "may be wrong")
+    if source != "dataset" and online and not asks_how_to and web.worth_looking_up(resolved):
+        from_ai = ai_answer(resolved)
+        if from_ai:
+            return from_ai
 
     if source == "unknown":
         if not web.worth_looking_up(resolved):
@@ -509,6 +533,21 @@ def get_answer(question):
     if source in ("unknown", "dataset-partial") and web.worth_looking_up(resolved):
         log_unanswered(question, "unknown" if source == "unknown" else "partial")
     return text, source, []
+
+
+def ai_answer(question):
+    """Answer from the ready-trained AI model, with the recent conversation as
+    context. Returns (text, "ai", []) or None if the model isn't available."""
+    # The newest message is this question itself
+    history = [(m["role"], m.get("content") or "") for m in state.messages[:-1]]
+    try:
+        text = llm.answer(question, history)
+    except Exception:  # out of memory, download failed, ...
+        return None
+    if not text:
+        return None
+    state.last_answer = "ai"
+    return text, "ai", []
 
 
 def log_unanswered(question, reason):

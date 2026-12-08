@@ -42,3 +42,6 @@ jobs:
 
       - name: Login and sign-up in the app
         run: python -m unittest -v test_auth_ui
+
+      - name: AI model (with a fake model) and when the app uses it
+        run: python -m unittest -v test_llm
