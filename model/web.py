@@ -99,7 +99,9 @@ def worth_looking_up(question):
     if not words:
         return False
 
-    content = [w for w in re.findall(r"[a-z0-9]+", topic_of(question).lower()) if w not in STOP]
+    # Initials ("A. P. J. Abdul Kalam", "J.K. Rowling") aren't typos: leave them out
+    topic = re.sub(r"\b[a-z]\.", " ", topic_of(question).lower())
+    content = [w for w in re.findall(r"[a-z0-9]+", topic) if w not in STOP]
     if QUESTION_FORM.match(text):
         return any(len(w) >= 2 for w in content)
     if len(content) >= 2:

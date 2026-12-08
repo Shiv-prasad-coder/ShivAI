@@ -148,5 +148,23 @@ class FollowUpUiTests(unittest.TestCase):
         self.assertEqual(self.buttons(at), [])
 
 
+class WikipediaButtonTests(unittest.TestCase):
+    """The "🌐 ... on Wikipedia" button sends "Wikipedia <full name>"; names with
+    initials must be looked up, while typo fragments still aren't."""
+
+    def test_names_with_initials_are_looked_up(self):
+        from model.web import worth_looking_up
+        for topic in ["a. p. j. abdul kalam", "A. P. J. Abdul Kalam", "J.K. Rowling",
+                      "who is j. k. rowling", "M. S. Dhoni", "C. V. Raman"]:
+            with self.subTest(topic=topic):
+                self.assertTrue(worth_looking_up(topic))
+
+    def test_fragments_are_still_ignored(self):
+        from model.web import worth_looking_up
+        for text in ["df\\", "ok k", "a. b.", "x.", "j.", "a b c"]:
+            with self.subTest(text=text):
+                self.assertFalse(worth_looking_up(text))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)
