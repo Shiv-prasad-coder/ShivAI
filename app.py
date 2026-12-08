@@ -20,7 +20,8 @@ from model import feedback, speech
 from model.normalize import normalize
 from model.code_explainer import explain as explain_code, extract_code
 from model.intents import looks_like_long_text, upcoming_content
-from account_ui import render_account_sidebar, render_chat_list, reset_chat, save_message
+from account_ui import database, render_account_sidebar, render_chat_list, reset_chat, save_message
+from model import knowledge
 
 st.set_page_config(page_title="ShivAI", page_icon="🤖", layout="centered")
 
@@ -391,6 +392,12 @@ def get_answer(question):
         if from_article:
             return from_article
 
+    # Answers added from the admin panel come before the dataset
+    db = database()
+    learned = knowledge.find_answer(db, resolved) if db else None
+    if learned:
+        return learned[0], "dataset", []
+
     text, source = respond(resolved)
 
     # For follow-ups, the knowledge base must match what is being asked about
@@ -440,7 +447,21 @@ def get_answer(question):
                     "Wikipedia. Try rephrasing, or ask about a specific topic.")
     if source == "partial-follow-up":
         source = "dataset"  # nothing better found: keep the knowledge-base answer
+
+    # Remember real questions ShivAI couldn't answer well, for the admin panel
+    if source in ("unknown", "dataset-partial") and web.worth_looking_up(resolved):
+        log_unanswered(question, "unknown" if source == "unknown" else "partial")
     return text, source, []
+
+
+def log_unanswered(question, reason):
+    db = database()
+    if db is None:
+        return
+    try:
+        knowledge.log_question(db, question, reason)
+    except Exception:
+        pass  # logging must never break the chat
 
 
 def add_files(files):
@@ -563,6 +584,8 @@ def on_rate(index):
     message["rating"] = "up" if value == 1 else "down"
     feedback.save(message.get("question"), message["content"], message.get("source"),
                   message["rating"])
+    if message["rating"] == "down" and message.get("question"):
+        log_unanswered(message["question"], "thumbs_down")
 
 
 def render_feedback(message, index):
@@ -612,6 +635,89 @@ def get_admin_password():
         return st.secrets.get("admin_password")
     except Exception:  # no secrets file
         return None
+
+
+REASON_LABELS = {"unknown": "❓ no answer", "partial": "🤔 weak match", "thumbs_down": "👎"}
+
+
+def close_admin():
+    state.admin_open = False
+
+
+@st.dialog("🛠️ Admin", width="large", on_dismiss=close_admin)
+def admin_dialog():
+    db = database()
+    if db is None:
+        st.error("The database is unavailable.")
+        return
+    unanswered_tab, answers_tab, feedback_tab = st.tabs(
+        ["❓ Unanswered questions", "📚 Added answers", "👍👎 Feedback"])
+
+    with unanswered_tab:
+        render_unanswered(db)
+    with answers_tab:
+        render_added_answers(db)
+    with feedback_tab:
+        render_admin_panel()
+
+
+def render_unanswered(db):
+    st.caption("Questions ShivAI couldn't answer well, most-asked first. Write an answer "
+               "and ShivAI will use it right away. (Only the question is stored, not who asked.)")
+    questions = knowledge.top_unanswered(db)
+    if not questions:
+        st.success("🎉 No open questions right now.")
+
+    for i, item in enumerate(questions):
+        reasons = ", ".join(REASON_LABELS.get(r, r) for r in item["reasons"])
+        with st.container(border=True):
+            st.markdown(f"**{item['question']}**  \n"
+                        f"Asked {item['count']}× · {reasons} · last {item['last_asked'][:16].replace('T', ' ')}")
+            with st.form(f"answer-form-{i}", border=False, clear_on_submit=True):
+                answer = st.text_area("Answer", key=f"answer-{i}", height=80,
+                                      placeholder="Type the answer ShivAI should give…")
+                c1, c2 = st.columns(2)
+                add = c1.form_submit_button("✅ Add to knowledge base", type="primary", width="stretch")
+                skip = c2.form_submit_button("🗑 Dismiss", width="stretch")
+                if add:
+                    try:
+                        knowledge.add_answer(db, item["question"], answer, admin_name())
+                        st.success("Added. ShivAI now knows this.")
+                        st.rerun(scope="fragment")
+                    except knowledge.KnowledgeError as error:
+                        st.error(str(error))
+                elif skip:
+                    knowledge.dismiss(db, item["normalized"])
+                    st.rerun(scope="fragment")
+
+    with st.expander("➕ Add any question and answer"):
+        with st.form("manual-answer-form", border=False, clear_on_submit=True):
+            question = st.text_input("Question", key="manual-question")
+            answer = st.text_area("Answer", key="manual-answer", height=80)
+            if st.form_submit_button("Add to knowledge base", type="primary"):
+                try:
+                    knowledge.add_answer(db, question, answer, admin_name())
+                    st.success("Added.")
+                except knowledge.KnowledgeError as error:
+                    st.error(str(error))
+
+
+def render_added_answers(db):
+    entries = knowledge.list_answers(db)
+    st.caption(f"{len(entries)} answer{'s' if len(entries) != 1 else ''} added from this panel. "
+               "They're stored in the database and checked before the built-in knowledge.")
+    for entry in entries:
+        with st.container(border=True):
+            c1, c2 = st.columns([6, 1])
+            c1.markdown(f"**Q:** {entry['question']}  \n**A:** {entry['answer']}")
+            if c2.button("🗑", key=f"delete-answer-{entry['id']}", help="Delete this answer"):
+                knowledge.delete_answer(db, entry["id"])
+                st.rerun(scope="fragment")
+
+
+def admin_name():
+    user = state.get("user")
+    return user["username"] if user else "admin"
 
 
 def render_admin_panel():
@@ -703,9 +809,17 @@ with st.sidebar:
         with st.expander("🛠️ Admin"):
             entered = st.text_input("Admin password", type="password", key="admin-pw")
             if entered and hmac.compare_digest(entered, admin_password):
-                render_admin_panel()
+                db = database()
+                open_count = len(knowledge.top_unanswered(db, limit=100)) if db else 0
+                if st.button(f"Open admin panel ({open_count} open question"
+                             f"{'s' if open_count != 1 else ''})", key="open-admin",
+                             type="primary", width="stretch"):
+                    state.admin_open = True
             elif entered:
                 st.error("Wrong password.")
+    if state.get("admin_open") and admin_password and hmac.compare_digest(
+            state.get("admin-pw") or "", admin_password):
+        admin_dialog()
 
     with st.expander("ℹ️ How ShivAI works"):
         st.markdown(
@@ -724,7 +838,9 @@ with st.sidebar:
             "- **Memory:** follow-ups like \"when was he born?\" refer to the current topic.\n"
             "- No AI service or API key is used.\n"
             "- 👍/👎 ratings and suggested answers are saved, together with the "
-            "question, so the developer can improve ShivAI.\n\n"
+            "question, so the developer can improve ShivAI.\n"
+            "- Questions ShivAI couldn't answer are saved (just the question, not who "
+            "asked) so new answers can be added.\n\n"
             "_Includes data from [databricks-dolly-15k]"
             "(https://huggingface.co/datasets/databricks/databricks-dolly-15k) "
             "by Databricks, Inc., licensed under "

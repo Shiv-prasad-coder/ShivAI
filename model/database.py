@@ -42,6 +42,24 @@ SCHEMA = [
         used_at TEXT
     )""",
     "CREATE INDEX IF NOT EXISTS idx_email_codes_user ON email_codes(user_id, purpose, id)",
+    # Questions ShivAI couldn't answer well (no user id: only the question is kept)
+    """CREATE TABLE IF NOT EXISTS question_log (
+        id {id_type},
+        question TEXT NOT NULL,
+        normalized TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        resolved INTEGER NOT NULL DEFAULT 0
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_question_log_open ON question_log(resolved, normalized)",
+    # Answers added from the admin panel (kept in the database, so they survive restarts)
+    """CREATE TABLE IF NOT EXISTS knowledge (
+        id {id_type},
+        question TEXT NOT NULL,
+        answer TEXT NOT NULL,
+        added_by TEXT,
+        created_at TEXT NOT NULL
+    )""",
     """CREATE TABLE IF NOT EXISTS conversations (
         id {id_type},
         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

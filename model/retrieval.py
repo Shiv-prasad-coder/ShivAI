@@ -44,22 +44,26 @@ def _features(text):
 
 
 class Retriever:
-    def __init__(self, path=DATASET_PATH):
-        with open(path, "r", encoding="utf-8") as file:
-            text = file.read()
-
+    def __init__(self, path=DATASET_PATH, pairs=None):
+        """Index the dataset file, or a given list of (question, answer) pairs."""
         self.pairs = []
 
-        for block in text.split("<|end|>"):
-            if "<|user|>" not in block or "<|assistant|>" not in block:
-                continue
+        if pairs is not None:
+            self.pairs = [(q.strip(), a.strip()) for q, a in pairs if q.strip() and a.strip()]
+        else:
+            with open(path, "r", encoding="utf-8") as file:
+                text = file.read()
 
-            user_part, answer = block.split("<|assistant|>", 1)
-            question = user_part.split("<|user|>", 1)[1].strip()
-            answer = answer.strip()
+            for block in text.split("<|end|>"):
+                if "<|user|>" not in block or "<|assistant|>" not in block:
+                    continue
 
-            if question and answer:
-                self.pairs.append((question, answer))
+                user_part, answer = block.split("<|assistant|>", 1)
+                question = user_part.split("<|user|>", 1)[1].strip()
+                answer = answer.strip()
+
+                if question and answer:
+                    self.pairs.append((question, answer))
 
         document_features = [_features(q) for q, _ in self.pairs]
 

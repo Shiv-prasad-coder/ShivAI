@@ -10,6 +10,7 @@ so the chatbot keeps working without internet.
 """
 
 import html
+import os
 import re
 from functools import lru_cache
 
@@ -32,6 +33,8 @@ STOP = {"the", "a", "an", "of", "in", "on", "is", "are", "was", "for", "to", "an
 
 
 def _get(url, **params):
+    if os.environ.get("SHIVAI_OFFLINE"):  # tests: never depend on live websites
+        return None
     try:
         response = requests.get(url, params=params, headers=HEADERS, timeout=TIMEOUT)
         response.raise_for_status()
