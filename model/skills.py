@@ -4,6 +4,7 @@ import ast
 import operator
 import re
 from datetime import datetime
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 _OPERATORS = {
     ast.Add: operator.add,
@@ -78,13 +79,16 @@ def _math_answer(question):
     return f"{expression} = {result}"
 
 
-def _datetime_answer(question):
+def _datetime_answer(question, tz=None):
     text = question.lower().strip(" ?!.")
-    now = datetime.now()
+    now = _now_in(tz)
 
     # Only short, direct questions ("what time is it?"), so that
     # "how do I format a date in Python" still goes to the knowledge base.
     if len(text.split()) > 7:
+        return None
+    # "time in London" is for the world clock, not the local time
+    if re.search(r"\b(?:in|at)\s+[a-z]", text) and not re.search(r"\b(?:in|at)\s+(?:here|india)\b", text):
         return None
 
     if re.search(r"\b(what time|current time|time now|time is it)\b", text):
@@ -105,9 +109,21 @@ def _datetime_answer(question):
     return None
 
 
-def skill_answer(question):
-    """Return an answer string if a built-in skill handles the question, else None."""
-    return _math_answer(question) or _datetime_answer(question)
+def _now_in(tz):
+    """Current time in the visitor's timezone (e.g. "Asia/Kolkata"), or the
+    computer's own time if unknown. (The live server's own clock is UTC.)"""
+    if tz:
+        try:
+            return datetime.now(ZoneInfo(tz))
+        except (ZoneInfoNotFoundError, ValueError):
+            pass
+    return datetime.now()
+
+
+def skill_answer(question, tz=None):
+    """Return an answer string if a built-in skill handles the question, else None.
+    tz: the visitor's timezone name, so "what time is it" uses their clock."""
+    return _math_answer(question) or _datetime_answer(question, tz)
 
 
 if __name__ == "__main__":

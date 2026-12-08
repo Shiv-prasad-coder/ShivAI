@@ -21,7 +21,7 @@ from model.normalize import normalize
 from model.code_explainer import explain as explain_code, extract_code
 from model.intents import looks_like_long_text, upcoming_content
 from account_ui import database, render_account_sidebar, render_chat_list, reset_chat, save_message
-from model import knowledge
+from model import knowledge, live
 from model.suggestions import clean_name, follow_ups
 
 st.set_page_config(page_title="ShivAI", page_icon="🤖", layout="centered")
@@ -157,6 +157,9 @@ BADGES = {
     "weather": ("b-web", "🌦️ Open-Meteo"),
     "dictionary": ("b-web", "📖 Free Dictionary"),
     "code": ("b-skill", "💻 Code explainer"),
+    "currency": ("b-web", "💱 Frankfurter · ECB rates"),
+    "news": ("b-web", "📰 Google News"),
+    "world-time": ("b-skill", "🕒 World clock"),
 }
 CODE_FILE_LANGUAGES = {"py": "python", "js": "javascript", "ts": "javascript", "java": "java",
                        "c": "c", "cpp": "c", "h": "c", "cs": "csharp", "sql": "sql",
@@ -233,6 +236,15 @@ def picture_answer(topic, count, page=1, generate=False):
     return intro + "\n\n_Say **more photos** for more._", "web-images", images
 
 
+def visitor_timezone():
+    """The visitor's timezone from their browser (e.g. "Asia/Kolkata"), or None."""
+    try:
+        zone = st.context.timezone
+    except Exception:
+        return None
+    return zone if isinstance(zone, str) and zone else None
+
+
 def remember(entity, article=None, description=None):
     """Set the conversation topic that pronouns refer to."""
     state.entity = entity
@@ -256,6 +268,26 @@ def web_answer(question, resolved):
         if found:
             return found
         return f"I couldn't find a Wikipedia article about **{direct.group(1)}**.", "unknown", []
+
+    exchange = live.currency_request(question)
+    if exchange:
+        result = live.convert(*exchange)
+        if result:
+            return result, "currency", []
+        return "Sorry, I couldn't get exchange rates right now. Please try again later.", "unknown", []
+
+    city = live.world_time_request(question)
+    if city:
+        result = live.world_time(city)
+        if result:
+            return result, "world-time", []
+
+    news_topic = live.news_request(question)
+    if news_topic is not None:
+        result = live.news(news_topic)
+        if result:
+            return result, "news", []
+        return "Sorry, I couldn't get the news right now. Please try again later.", "unknown", []
 
     place = web.weather_request(question)
     if place:
@@ -382,7 +414,7 @@ def get_answer(question):
         state.awaiting = kind if kind in ("code", "text") else None
         return reply, None, []
 
-    skill = skill_answer(question)
+    skill = skill_answer(question, visitor_timezone())
     if skill:
         return skill, "skill", []
 
@@ -868,7 +900,8 @@ with st.sidebar:
             "recognise objects.\n"
             "- **Internet** (optional): Wikipedia for questions outside the knowledge "
             "base, Openverse and Wikimedia Commons for pictures, Open-Meteo for "
-            "weather, Free Dictionary API for definitions.\n"
+            "weather, Free Dictionary API for definitions, Frankfurter for exchange "
+            "rates and Google News for headlines.\n"
             "- **Voice:** speech is turned into text on the server with the offline "
             "Vosk model; answers can be read aloud by your browser.\n"
             "- **Memory:** follow-ups like \"when was he born?\" refer to the current topic.\n"
