@@ -690,6 +690,17 @@ def render_web_images(images, source):
                 unsafe_allow_html=True)
 
 
+def save_feedback(message, rating, suggestion=None):
+    """Keep a rating in the database (a file only if the database is down)."""
+    db = database()
+    try:
+        feedback.save(message.get("question"), message["content"], message.get("source"),
+                      rating, suggestion, db=db)
+    except Exception:  # e.g. the database dropped out: don't lose the rating
+        feedback.save(message.get("question"), message["content"], message.get("source"),
+                      rating, suggestion)
+
+
 def on_rate(index):
     """Save a 👍/👎 when the user clicks it."""
     value = state.get(f"rate-{index}")
@@ -698,8 +709,7 @@ def on_rate(index):
         message.pop("rating", None)
         return
     message["rating"] = "up" if value == 1 else "down"
-    feedback.save(message.get("question"), message["content"], message.get("source"),
-                  message["rating"])
+    save_feedback(message, message["rating"])
     if message["rating"] == "down" and message.get("question"):
         log_unanswered(message["question"], "thumbs_down")
 
@@ -713,8 +723,7 @@ def render_feedback(message, index):
                 "What should ShivAI have answered? (optional)", key=f"fix-{index}",
                 placeholder="Type the correct answer to help ShivAI learn…")
             if st.form_submit_button("Send") and suggestion.strip():
-                feedback.save(message.get("question"), message["content"],
-                              message.get("source"), "down", suggestion)
+                save_feedback(message, "down", suggestion)
                 message["suggested"] = True
                 st.rerun()
     elif message.get("suggested"):
@@ -864,7 +873,13 @@ def admin_name():
 
 
 def render_admin_panel():
-    records = feedback.latest_per_question(feedback.load())
+    db = database()
+    if feedback.FEEDBACK_FILE.exists():   # ratings saved to the old file: move them over
+        try:
+            feedback.import_file(db)
+        except Exception:
+            pass
+    records = feedback.latest_per_question(feedback.load(db))
     stats = feedback.summary(records)
     a, b, c = st.columns(3)
     a.metric("👍", stats["up"])
@@ -881,8 +896,7 @@ def render_admin_panel():
             st.markdown(line)
 
     if records:
-        st.download_button("⬇️ All feedback (.jsonl)",
-                           feedback.FEEDBACK_FILE.read_text(encoding="utf-8"),
+        st.download_button("⬇️ All feedback (.jsonl)", feedback.to_jsonl(feedback.load(db)),
                            file_name="shivai-feedback.jsonl", width="stretch")
         conversations = feedback.to_conversations(records)
         if conversations.strip():
@@ -890,8 +904,6 @@ def render_admin_panel():
                                file_name="new_conversations.txt", width="stretch",
                                help="Fixes and liked Wikipedia answers in dataset format. "
                                     "Add with: python merge_dataset.py new_conversations.txt")
-    st.caption("On Streamlit Cloud this file is cleared when the app restarts, "
-               "so download it regularly.")
 
 
 # ---------------------------------------------------------------- sidebar --

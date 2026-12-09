@@ -85,6 +85,16 @@ SCHEMA = [
         extra TEXT,
         created_at TEXT NOT NULL
     )""",
+    # 👍/👎 ratings of answers (no user id: only the question and answer are kept)
+    """CREATE TABLE IF NOT EXISTS feedback (
+        id {id_type},
+        question TEXT,
+        answer TEXT NOT NULL,
+        source TEXT,
+        rating TEXT NOT NULL,
+        suggestion TEXT,
+        created_at TEXT NOT NULL
+    )""",
     # Small app-wide values that must survive restarts (e.g. the AI model's health)
     """CREATE TABLE IF NOT EXISTS app_state (
         id {id_type},

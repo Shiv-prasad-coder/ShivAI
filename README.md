@@ -10,7 +10,7 @@ A chatbot built from scratch, without any external AI service or API key.
 - **Images:** reports size, main colors, brightness and camera details.
 - **Internet (optional, no keys):** Wikipedia answers, coding answers (Stack Overflow), picture search (Openverse / Wikimedia Commons), weather (Open-Meteo), definitions (Free Dictionary API), exchange rates (Frankfurter), news (Google News).
 - **Conversation memory:** follow-ups such as "when was he born?" are answered from the current topic's Wikipedia article.
-- **Feedback:** 👍/👎 on every answer, with suggested corrections. Set `admin_password` in Streamlit secrets to see them and export new knowledge (`python -m model.feedback --export` locally).
+- **Feedback:** 👍/👎 on every answer, with suggested corrections, saved in the database. Set `admin_password` in Streamlit secrets to see them in the admin panel and export new knowledge (`python -m model.feedback --export` locally).
 - **Voice:** speak questions (offline speech recognition with [Vosk](https://alphacephei.com/vosk/); the ~40 MB model downloads on first use) and have answers read aloud by the browser.
 - **Ready-trained AI (no key):** questions nothing above can answer, writing tasks ("write a poem about rain", "give me ideas for…") and how-to questions go to [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) (Apache 2.0), a free open-source model that runs inside ShivAI. Its answers are marked "🤖 AI-generated · may be wrong". Set `SHIVAI_AI = "off"` in secrets to turn it off.
 - **Neural model:** a small GPT-style Transformer trained from scratch in PyTorch (`model/`). It is experimental; the chat app does not depend on it.
@@ -67,7 +67,7 @@ $env:SHIVAI_OFFLINE = "1"   # don't depend on live websites
 venv\Scripts\python test_picture_requests.py
 venv\Scripts\python test_normalize.py
 venv\Scripts\python test_code_explainer.py
-venv\Scripts\python -m unittest test_live test_units test_stackoverflow test_suggestions test_knowledge
+venv\Scripts\python -m unittest test_live test_units test_stackoverflow test_suggestions test_knowledge test_feedback
 venv\Scripts\python -m unittest test_auth test_email_codes test_sessions test_auth_ui
 venv\Scripts\python -m unittest test_llm
 ```
@@ -82,6 +82,7 @@ venv\Scripts\python -m unittest test_llm
 | `test_stackoverflow.py` | Coding answers from Stack Overflow |
 | `test_suggestions.py` | Follow-up buttons and Wikipedia look-ups |
 | `test_knowledge.py` | Unanswered questions and the admin panel |
+| `test_feedback.py` | 👍/👎 ratings saved in the database |
 | `test_auth.py`, `test_email_codes.py`, `test_sessions.py` | Accounts, email codes, password reset, "remember me" |
 | `test_auth_ui.py` | Log in, sign up and chat history in the real app |
 | `test_llm.py` | The ready-trained AI model and which questions go to it |
