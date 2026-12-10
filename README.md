@@ -67,7 +67,7 @@ $env:SHIVAI_OFFLINE = "1"   # don't depend on live websites
 venv\Scripts\python test_picture_requests.py
 venv\Scripts\python test_normalize.py
 venv\Scripts\python test_code_explainer.py
-venv\Scripts\python -m unittest test_live test_units test_stackoverflow test_suggestions test_knowledge test_feedback
+venv\Scripts\python -m unittest test_live test_units test_stackoverflow test_suggestions test_knowledge test_feedback test_reliability
 venv\Scripts\python -m unittest test_auth test_email_codes test_sessions test_auth_ui
 venv\Scripts\python -m unittest test_llm
 ```
@@ -83,6 +83,7 @@ venv\Scripts\python -m unittest test_llm
 | `test_suggestions.py` | Follow-up buttons and Wikipedia look-ups |
 | `test_knowledge.py` | Unanswered questions and the admin panel |
 | `test_feedback.py` | 👍/👎 ratings saved in the database |
+| `test_reliability.py` | Keeps working when the network or database has a problem |
 | `test_auth.py`, `test_email_codes.py`, `test_sessions.py` | Accounts, email codes, password reset, "remember me" |
 | `test_auth_ui.py` | Log in, sign up and chat history in the real app |
 | `test_llm.py` | The ready-trained AI model and which questions go to it |

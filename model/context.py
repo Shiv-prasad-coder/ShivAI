@@ -5,7 +5,7 @@ After "Who is APJ Abdul Kalam?", the question "When was he born?" becomes
 """
 
 import re
-from functools import lru_cache
+from model.cache import remember
 
 from model import web
 from model.documents import Document
@@ -58,7 +58,7 @@ def resolve(question, entity, files_present=False):
     return PRONOUN.sub(replace, question)
 
 
-@lru_cache(maxsize=32)
+@remember(maxsize=32)
 def _article_document(title):
     paragraphs = web.article_paragraphs(title)
     if not paragraphs:

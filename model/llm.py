@@ -23,6 +23,7 @@ It also protects the site by itself, so it never stops other users:
 When the AI can't answer, ShivAI simply answers as it did without it.
 """
 
+import atexit
 import json
 import os
 import re
@@ -49,6 +50,11 @@ COOLDOWNS = [3600, 6 * 3600, 24 * 3600]   # rest after the 1st, 2nd, 3rd+ crash
 CRASH_MEMORY_SECONDS = 24 * 3600         # crashes older than this are forgotten
 MAX_ERRORS = 3
 ERROR_REST_SECONDS = 3600
+RETRY_LOAD_SECONDS = 600   # try loading again this long after it failed (e.g. a download error)
+# The model reads at most 2048 tokens: instructions + earlier messages
+# (up to HISTORY_MESSAGES * HISTORY_CHARS) + the question + MAX_TOKENS of answer.
+# Longer questions are left to the rest of ShivAI instead of failing.
+MAX_QUESTION_CHARS = 2000
 # Name of the saved health record. With several replicas sharing one database
 # each needs its own (else one replica's "busy" looks like a crash to the
 # others): SHIVAI_INSTANCE=hostname uses the container's name.
@@ -91,6 +97,8 @@ _loader = None       # the background loading thread
 _store = None        # where the health record is kept (the database), else a file
 _crash_checked = False
 _errors_in_row = 0
+_failed_at = 0.0     # when loading last failed
+_busy_here = False   # this process set the "busy" marker (cleared on a normal shutdown)
 
 
 def enabled():
@@ -240,10 +248,33 @@ def status():
 
 
 def wake_up():
-    """Admin: end a rest early."""
-    global _errors_in_row
+    """Admin: end a rest early, and try loading again if it had failed."""
+    global _errors_in_row, _backend
     _errors_in_row = 0
+    with _start_lock:
+        if _backend is not None and _backend[0] == "none":
+            _backend = None
     _update_health(off_until=0, reason=None)
+
+
+def _set_busy(what):
+    """Mark the AI busy (loading/answering), or not busy with what=None. If the
+    site dies while busy, the next start sees the mark and rests the AI."""
+    global _busy_here
+    _busy_here = what is not None
+    _update_health(busy_since=time.time() if what else None, busy_with=what)
+
+
+def _clear_busy_on_exit():
+    """A normal shutdown (redeploy, restart, Ctrl+C) is not a crash."""
+    if _busy_here:
+        try:
+            _update_health(busy_since=None, busy_with=None)
+        except Exception:
+            pass
+
+
+atexit.register(_clear_busy_on_exit)
 
 
 # ----------------------------------------------------------------- loading --
@@ -252,13 +283,17 @@ def start(store=None):
     """Call when the app runs: keeps the health record in `store` (the
     database), notices a crash of the previous run, and starts loading the
     model in the background. Cheap to call again."""
-    global _store, _crash_checked, _loader
+    global _store, _crash_checked, _loader, _backend
     with _start_lock:
         if store is not None:
             _store = store
         if not _crash_checked:
             _crash_checked = True
             _notice_previous_crash()
+        # Loading failed (e.g. the download broke off): try again after a while
+        if (_backend is not None and _backend[0] == "none"
+                and time.time() - _failed_at > RETRY_LOAD_SECONDS):
+            _backend = None
         if _backend is None and (_loader is None or not _loader.is_alive()) and usable()[0]:
             _loader = threading.Thread(target=_load, name="shivai-ai-loader", daemon=True)
             _loader.start()
@@ -277,17 +312,19 @@ def _ready_engine():
 
 def _load():
     """Load the model once (the first time also downloads it)."""
-    global _backend
+    global _backend, _failed_at
     with _load_lock:
         if _backend is not None:
             return _backend
         if not usable()[0]:        # e.g. not enough memory: try again later
             return None
-        _update_health(busy_since=time.time(), busy_with="loading")
+        _set_busy("loading")
         try:
             _backend = _open_engine()
         finally:
-            _update_health(busy_since=None, busy_with=None)
+            _set_busy(None)
+        if _backend[0] == "none":
+            _failed_at = time.time()
         return _backend
 
 
@@ -347,6 +384,8 @@ def answer(question, history=(), on_text=None):
     on_text(text_so_far) is called while the answer is being written, so it
     can be shown word by word."""
     global _errors_in_row
+    if len(question) > MAX_QUESTION_CHARS:
+        return None   # too long for the model; not an error, so the AI doesn't rest
     if not usable()[0]:
         return None
     engine = _ready_engine()
@@ -357,18 +396,24 @@ def answer(question, history=(), on_text=None):
     try:
         if not usable()[0]:  # memory may have run low meanwhile
             return None
-        _update_health(busy_since=time.time(), busy_with="answering")
+        _set_busy("answering")
         try:
             text = _generate(engine, build_messages(question, history), on_text)
         except Exception as error:
-            _record_error(error)
+            if not _too_long(error):   # a long chat is not the model's fault
+                _record_error(error)
             return None
         finally:
-            _update_health(busy_since=None, busy_with=None)
+            _set_busy(None)
         _errors_in_row = 0
         return clean(text)
     finally:
         _run_lock.release()
+
+
+def _too_long(error):
+    """llama.cpp says "Requested tokens (…) exceed context window of 2048"."""
+    return isinstance(error, ValueError) and "context" in str(error).lower()
 
 
 class _Shower:

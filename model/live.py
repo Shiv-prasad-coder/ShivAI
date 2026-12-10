@@ -12,7 +12,7 @@ import re
 import xml.etree.ElementTree as ElementTree
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
-from functools import lru_cache
+from model.cache import remember
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import requests
@@ -82,7 +82,7 @@ def currency_request(question):
     return None
 
 
-@lru_cache(maxsize=1)
+@remember(maxsize=1)
 def _supported():
     data = _get("https://api.frankfurter.app/currencies")
     return set(data) if isinstance(data, dict) else None

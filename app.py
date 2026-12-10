@@ -21,7 +21,7 @@ from model import feedback, speech
 from model.normalize import normalize
 from model.code_explainer import explain as explain_code, extract_code
 from model.intents import looks_like_long_text, upcoming_content
-from account_ui import database, render_account_sidebar, render_chat_list, reset_chat, save_message
+from account_ui import database, database_failed, render_account_sidebar, render_chat_list, reset_chat, save_message
 from model import knowledge, live, llm, stackoverflow
 from model.suggestions import clean_name, follow_ups
 
@@ -447,7 +447,11 @@ def get_answer(question):
 
     # Answers added from the admin panel come before the dataset
     db = database()
-    learned = knowledge.find_answer(db, resolved) if db else None
+    try:
+        learned = knowledge.find_answer(db, resolved) if db else None
+    except Exception as error:   # database down: answer from everything else
+        database_failed(error)
+        learned = None
     if learned:
         return learned[0], "dataset", []
 
@@ -976,7 +980,11 @@ with st.sidebar:
             entered = st.text_input("Admin password", type="password", key="admin-pw")
             if entered and password_matches(entered, admin_password):
                 db = database()
-                open_count = len(knowledge.top_unanswered(db, limit=100)) if db else 0
+                try:
+                    open_count = len(knowledge.top_unanswered(db, limit=100)) if db else 0
+                except Exception as error:
+                    database_failed(error)
+                    open_count = 0
                 if st.button(f"Open admin panel ({open_count} open question"
                              f"{'s' if open_count != 1 else ''})", key="open-admin",
                              type="primary", width="stretch"):

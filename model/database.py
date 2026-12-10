@@ -240,6 +240,14 @@ class Database:
             if self.kind == "postgres":
                 self._connection.commit()
             return rows
+        except Exception:
+            # A failed read leaves Postgres in "transaction aborted": undo it, or
+            # every later query on this shared connection fails for everyone
+            try:
+                self._connection.rollback()
+            except Exception:
+                pass  # the connection may already be gone
+            raise
         finally:
             _close_quietly(cursor)
 

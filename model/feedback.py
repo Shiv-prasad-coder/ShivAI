@@ -87,7 +87,13 @@ def import_file(db):
                        (record.get("question"), record.get("answer") or "", record.get("source"),
                         record["rating"], record.get("suggestion"),
                         record.get("time") or datetime.now(timezone.utc).isoformat(timespec="seconds")))
-    FEEDBACK_FILE.rename(FEEDBACK_FILE.with_suffix(".imported.jsonl"))
+    # A new name each time, so a later import can't fail on (or overwrite) an
+    # earlier one and leave the file to be imported again and again
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    number = 1
+    while (target := FEEDBACK_FILE.with_name(f"feedback.imported-{stamp}-{number}.jsonl")).exists():
+        number += 1
+    FEEDBACK_FILE.rename(target)
     return len(records)
 
 

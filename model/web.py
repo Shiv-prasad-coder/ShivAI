@@ -12,7 +12,7 @@ so the chatbot keeps working without internet.
 import html
 import os
 import re
-from functools import lru_cache
+from model.cache import remember
 
 import requests
 
@@ -109,7 +109,7 @@ def worth_looking_up(question):
     return len(content) == 1 and len(content[0]) >= 4 and not content[0].isdigit()
 
 
-@lru_cache(maxsize=256)
+@remember(maxsize=256)
 def wikipedia(question):
     """Return {title, text, image, url} for the best-matching article, or None.
 
@@ -175,7 +175,7 @@ def _wikipedia_lookup(topic):
     return None
 
 
-@lru_cache(maxsize=64)
+@remember(maxsize=64)
 def _article_paragraphs(title):
     data = _get("https://en.wikipedia.org/w/api.php", action="query", prop="extracts",
                 explaintext=1, exsectionformat="plain", titles=title, redirects=1,
@@ -227,7 +227,7 @@ def image_request(question):
     return parse(question)
 
 
-@lru_cache(maxsize=128)
+@remember(maxsize=128)
 def search_images(query, count=6, page=1):
     """Openly licensed images: [{thumb, page, title, credit}].
 
@@ -366,7 +366,7 @@ def define_request(question):
     return match.group(1).lower() if match else None
 
 
-@lru_cache(maxsize=256)
+@remember(maxsize=256)
 def define(word):
     data = _get(f"https://api.dictionaryapi.dev/api/v2/entries/en/{requests.utils.quote(word)}")
     if not isinstance(data, list) or not data:

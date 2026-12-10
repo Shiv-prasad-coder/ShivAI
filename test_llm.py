@@ -109,7 +109,8 @@ class GuardedTestCase(unittest.TestCase):
     def setUp(self):
         self.store = FakeStore()
         for name, value in [("_backend", None), ("_store", self.store), ("_loader", None),
-                            ("_crash_checked", False), ("_errors_in_row", 0)]:
+                            ("_crash_checked", False), ("_errors_in_row", 0),
+                            ("_failed_at", 0.0), ("_busy_here", False)]:
             patcher = mock.patch.object(llm, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -405,6 +406,53 @@ class AppRoutingTests(unittest.TestCase):
         with mock.patch("model.llm.answer", return_value=None):
             text, source = self.ask("who is the principal of my college")
         self.assertEqual(source, "unknown")
+
+
+class ReliabilityTests(GuardedTestCase):
+    def test_too_long_questions_skip_the_ai_without_counting_as_errors(self):
+        engine = streaming("never")
+        self.use_engine(engine)
+        for _ in range(llm.MAX_ERRORS + 1):
+            self.assertIsNone(llm.answer("write " + "x" * llm.MAX_QUESTION_CHARS))
+        engine.create_chat_completion.assert_not_called()
+        self.assertEqual(llm.usable()[0], True)   # not resting
+
+    def test_context_window_errors_are_not_counted(self):
+        engine = mock.Mock()
+        engine.create_chat_completion.side_effect = ValueError(
+            "Requested tokens (2100) exceed context window of 2048")
+        self.use_engine(engine)
+        for _ in range(llm.MAX_ERRORS + 1):
+            self.assertIsNone(llm.answer("q"))
+        self.assertEqual(llm.usable()[0], True)
+
+    def test_failed_load_is_tried_again_later(self):
+        llm._backend, llm._failed_at = ("none", "llama.cpp: OSError"), 1000.0
+        with mock.patch.object(llm.time, "time", return_value=1000.0 + 60):
+            llm.start()
+        self.assertEqual(llm._backend[0], "none")          # too soon
+        with mock.patch.object(llm.time, "time", return_value=1000.0 + llm.RETRY_LOAD_SECONDS + 1):
+            llm.start()
+        self.assertIsNone(llm._backend)                     # loading is tried again
+
+    def test_wake_up_retries_a_failed_load(self):
+        llm._backend = ("none", "download failed")
+        llm.wake_up()
+        self.assertIsNone(llm._backend)
+
+    def test_normal_shutdown_is_not_a_crash(self):
+        llm._set_busy("loading")
+        llm._clear_busy_on_exit()       # what atexit runs when the site stops normally
+        llm._crash_checked = False
+        llm.start()
+        self.assertNotIn("off_until", self.health())
+        self.assertTrue(llm.usable()[0])
+
+    def test_real_crash_still_rests_the_ai(self):
+        llm._set_busy("answering")      # the process dies here: no exit handler runs
+        llm._crash_checked = False
+        llm.start()
+        self.assertFalse(llm.usable()[0])
 
 
 if __name__ == "__main__":

@@ -22,10 +22,20 @@ CHAT_STATE_KEYS = ("last_kind", "last_wiki", "last_images", "last_answer",
 def database():
     """The shared database, or None if it can't be reached (shown as a warning)."""
     try:
-        return get_database()
+        db = get_database()
     except Exception as error:  # e.g. wrong DATABASE_URL or Postgres down
         st.session_state.database_error = _redact(f"{type(error).__name__}: {error}")
         return None
+    st.session_state.pop("database_error", None)   # it works again
+    return db
+
+
+DB_DOWN = "Couldn't reach the database just now. Please try again in a moment."
+
+
+def database_failed(error):
+    """Note a failed database call (shown in the sidebar) without crashing the page."""
+    st.session_state.database_error = _redact(f"{type(error).__name__}: {error}")
 
 
 def _redact(text):
@@ -66,7 +76,7 @@ def save_message(message):
         db.add_message(user["id"], state.conversation_id, message["role"], message.get("content", ""),
                        message.get("source"), _storable(message))
     except Exception as error:
-        st.toast(f"Couldn't save this message: {error}", icon="⚠️")
+        st.toast(f"Couldn't save this message: {_redact(str(error))}", icon="⚠️")
 
 
 def _save_guest_chat_to_account():
@@ -92,8 +102,14 @@ def open_conversation(conversation_id):
     user, db = current_user(), database()
     if not user or not db:
         return
+    try:
+        messages = db.load_messages(user["id"], conversation_id)
+    except Exception as error:
+        database_failed(error)
+        st.toast(DB_DOWN, icon="⚠️")
+        return
     reset_chat()
-    st.session_state.messages = db.load_messages(user["id"], conversation_id)
+    st.session_state.messages = messages
     st.session_state.conversation_id = conversation_id
 
 
@@ -195,11 +211,15 @@ def restore_session(token):
     state = st.session_state
     if state.get("user") or not token or state.get("checked_token") == token:
         return
-    state.checked_token = token  # look each key up only once
     db = database()
     if not db:
+        return   # try again on the next run, when the database may be back
+    try:
+        user = auth.user_from_session(db, token)
+    except Exception as error:
+        database_failed(error)
         return
-    user = auth.user_from_session(db, token)
+    state.checked_token = token  # look each key up only once
     if user:
         _logged_in(user)
         state.session_token = token
@@ -214,10 +234,17 @@ def log_out(everywhere=False):
     db = database()
     user = current_user()
     if db and user:
-        if everywhere:
-            auth.end_all_sessions(db, user["id"])
-        elif state.get("session_token"):
-            auth.end_session(db, state.session_token)
+        try:
+            if everywhere:
+                auth.end_all_sessions(db, user["id"])
+            elif state.get("session_token"):
+                auth.end_session(db, state.session_token)
+        except Exception as error:
+            if everywhere:   # other devices would stay logged in: say so
+                database_failed(error)
+                st.error(DB_DOWN)
+                return
+            # this browser still logs out; its saved key is removed below
     state.user = None
     state.session_token = None
     state.browser_token = ""
@@ -400,6 +427,14 @@ def _forgot(db, mailer, identifier):
 
 @st.dialog("Welcome to ShivAI 👋", on_dismiss=_close_window)
 def auth_dialog():
+    try:
+        _auth_window()
+    except Exception as error:   # the database failed mid-way (Rerun/Stop are not Exceptions)
+        database_failed(error)
+        st.error(DB_DOWN + " You can keep chatting as a guest.")
+
+
+def _auth_window():
     db = database()
     if db is None:
         st.error("Accounts are unavailable right now (the database can't be reached). "
@@ -507,7 +542,12 @@ def render_chat_list(slot):
     if slot is None or not user or not db:
         return
     state = st.session_state
-    conversations = db.list_conversations(user["id"])
+    try:
+        conversations = db.list_conversations(user["id"])
+    except Exception as error:
+        database_failed(error)
+        slot.caption("⚠️ Your saved chats can't be loaded right now.")
+        return
     with slot, st.expander(f"💬 Your chats ({len(conversations)})", expanded=bool(conversations)):
         if not conversations:
             st.caption("Your conversations will appear here.")
@@ -520,7 +560,12 @@ def render_chat_list(slot):
                 open_conversation(conversation["id"])
                 st.rerun()
             if c2.button("🗑", key=f"delete-chat-{conversation['id']}", help="Delete this chat"):
-                db.delete_conversation(user["id"], conversation["id"])
+                try:
+                    db.delete_conversation(user["id"], conversation["id"])
+                except Exception as error:
+                    database_failed(error)
+                    st.toast(DB_DOWN, icon="⚠️")
+                    continue
                 if is_open:
                     reset_chat()
                 st.rerun()
@@ -539,9 +584,14 @@ def _render_account_settings(user):
             confirm = st.text_input("Confirm new password", type="password", key="cp-confirm")
             if st.form_submit_button("Update password"):
                 try:
+                    if db is None:
+                        raise ConnectionError("no database")
                     auth.change_password(db, user["id"], current, new, confirm)
                 except AuthError as error:
                     st.error(str(error))
+                except Exception as error:
+                    database_failed(error)
+                    st.error(DB_DOWN)
                 else:
                     # Other devices are logged out; keep this browser remembered
                     # (the rerun saves the new key in the browser)
@@ -565,9 +615,14 @@ def _render_account_settings(user):
                     st.error("Tick the box to confirm.")
                 else:
                     try:
+                        if db is None:
+                            raise ConnectionError("no database")
                         auth.delete_account(db, user["id"], password)
                     except AuthError as error:
                         st.error(str(error))
+                    except Exception as error:
+                        database_failed(error)
+                        st.error(DB_DOWN)
                     else:
                         state.user = None
                         state.session_token = None

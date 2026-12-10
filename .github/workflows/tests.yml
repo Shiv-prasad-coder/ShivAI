@@ -49,7 +49,7 @@ jobs:
           python test_code_explainer.py
 
       - name: Live data, units, Stack Overflow, suggestions and knowledge base
-        run: python -m unittest -v test_live test_units test_stackoverflow test_suggestions test_knowledge test_feedback
+        run: python -m unittest -v test_live test_units test_stackoverflow test_suggestions test_knowledge test_feedback test_reliability
 
       - name: Accounts, email codes and sessions
         run: python -m unittest -v test_auth test_email_codes test_sessions

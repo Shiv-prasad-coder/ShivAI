@@ -10,7 +10,7 @@ uses 2), so results are cached.
 
 import html
 import re
-from functools import lru_cache
+from model.cache import remember
 from html.parser import HTMLParser
 
 from model.web import _content_words, _get
@@ -49,7 +49,7 @@ def is_coding_question(question):
     return bool(words & TECH_WORDS) and bool(_ASKS_HOW.search(text)) and len(words) >= 3
 
 
-@lru_cache(maxsize=256)
+@remember(maxsize=256)
 def answer(question):
     """Markdown answer for a coding question, or None."""
     # "... in python" -> search only questions tagged python
