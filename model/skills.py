@@ -41,10 +41,14 @@ def _evaluate(node):
     if isinstance(node, ast.BinOp) and type(node.op) in _OPERATORS:
         left, right = _evaluate(node.left), _evaluate(node.right)
 
-        if isinstance(node.op, ast.Pow) and abs(right) > 100:
-            raise ValueError("Exponent too large")
+        if isinstance(node.op, ast.Pow):
+            if abs(right) > 100:
+                raise ValueError("Exponent too large")
+            # Refuse before calculating: (9^99)^99 would take ages and huge memory
+            if isinstance(left, int) and left.bit_length() * abs(right) > MAX_BITS:
+                raise ValueError("Result too large")
 
-        return _OPERATORS[type(node.op)](left, right)
+        return _check_size(_OPERATORS[type(node.op)](left, right))
 
     if isinstance(node, ast.UnaryOp) and type(node.op) in _OPERATORS:
         return _OPERATORS[type(node.op)](_evaluate(node.operand))
@@ -52,14 +56,37 @@ def _evaluate(node):
     raise ValueError("Unsupported expression")
 
 
+MAX_BITS = 1000          # about 300 digits
+MAX_EXPRESSION = 200     # characters; longer "sums" are not questions people ask
+
+# Words allowed around a sum: "what is 2+2", "calculate 5*3 please"
+_FILLER = re.compile(
+    r"^(?:(?:what|whats|what's|how much)\s+(?:is|are|does|do)?\s*|calculate\s+|compute\s+|"
+    r"solve\s+|evaluate\s+|work out\s+|tell me\s+)+|\s*(?:please|pls|plz)?\s*[=?!.]*\s*$")
+
+
+def _check_size(value):
+    if isinstance(value, int) and value.bit_length() > MAX_BITS:
+        raise ValueError("Result too large")
+    return value
+
+
 def _math_answer(question):
-    text = question.lower()
+    text = question.lower().strip()
+    if len(text) > MAX_EXPRESSION:
+        return None
 
     for pattern, symbol in _WORD_OPERATORS:
         text = re.sub(pattern, f" {symbol} ", text)
 
-    # Keep only the arithmetic part of the sentence
-    expression = "".join(re.findall(r"[0-9.+\-*/%() ]", text)).strip()
+    # The whole message must be the sum ("what is" and "please" are fine), so
+    # "iphone 15 plus vs 14 pro" and "what happened in 1914-1918" are not maths
+    expression = _FILLER.sub("", text).strip()
+    if not re.fullmatch(r"[0-9.+\-*/%() ]+", expression):
+        return None
+    # A date like 12/5/2024 is not a division
+    if re.fullmatch(r"\d{1,2}\s*[/-]\s*\d{1,2}\s*[/-]\s*\d{2,4}", expression):
+        return None
 
     # Must contain a number, an operator and another number
     if not re.search(r"\d\s*(\*\*|[+\-*/%])\s*[\d(]", expression):
@@ -69,7 +96,7 @@ def _math_answer(question):
         result = _evaluate(ast.parse(expression, mode="eval"))
     except ZeroDivisionError:
         return "You can't divide by zero."
-    except (SyntaxError, ValueError, TypeError, OverflowError):
+    except (SyntaxError, ValueError, TypeError, OverflowError, RecursionError, MemoryError):
         return None
 
     if isinstance(result, float) and result.is_integer():

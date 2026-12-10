@@ -49,5 +49,38 @@ class UnitAnswerTests(unittest.TestCase):
         self.assertEqual(skill_answer("what is 25*4"), "25*4 = 100")
 
 
+class MathTests(unittest.TestCase):
+    def test_sums(self):
+        cases = {
+            "12 plus 30": "12 + 30 = 42",
+            "(3+5)*2": "(3+5)*2 = 16",
+            "what is 10 divided by 4": "10 / 4 = 2.5",
+            "2^10": "2 ** 10 = 1024",
+            "calculate 7 x 6 please": "7 * 6 = 42",
+            "what is 1000 + 2000?": "1000 + 2000 = 3000",
+        }
+        for question, expected in cases.items():
+            with self.subTest(question=question):
+                self.assertEqual(skill_answer(question), expected)
+
+    def test_divide_by_zero(self):
+        self.assertEqual(skill_answer("what is 5/0"), "You can't divide by zero.")
+
+    def test_sentences_with_numbers_are_not_sums(self):
+        for question in ["what happened in 1914-1918", "iphone 15 plus vs 14 pro", "12/5/2024",
+                         "top 10 movies of 2023", "covid-19 symptoms", "windows 10 vs 11"]:
+            with self.subTest(question=question):
+                self.assertIsNone(skill_answer(question))
+
+    def test_huge_or_deep_sums_are_refused_quickly(self):
+        import time
+        for question in ["(9^99)^99", "((((9^99)^99)^99)^99)", "1" + "+1" * 3000,
+                         "2^100 * 2^100 * 2^100 * 2^100 * 2^100 * 2^100 * 2^100 * 2^100 * 2^100 * 2^100 * 2^100"]:
+            with self.subTest(question=question[:30]):
+                start = time.monotonic()
+                self.assertIsNone(skill_answer(question))
+                self.assertLess(time.monotonic() - start, 1)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

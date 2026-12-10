@@ -20,12 +20,19 @@ CODE = {
     "public class Main {\n  public static void main(String[] args) {\n    System.out.println(1);\n  }\n}": "java",
     "#include <stdio.h>\nint main() { printf(\"hi\"); return 0; }": "c",
     "<html><body><h1>Hi</h1><a href=\"/x\">x</a></body></html>": "html",
+    "select name from users where id = 1": "sql",
+    "export default function App() {\n  return null;\n}": "javascript",
 }
 NOT_CODE = [
     "explain me the code which i will give u", "what is python", "hello", "how r u", "python", "x",
     "who is apj abdul kalam", "I love programming: it is fun", "42", "what is 25*4",
     "show me taj mahal photos", "The quick brown fox (a mammal) jumps over the lazy dog.",
     "for example: this is a sentence", "Note: meeting at 5pm", "Q: what is python",
+    # English that starts like code
+    "how do i export my contacts to excel", "update me on the news from today",
+    "select the best phone from these", "Einstein(1879)",
+    # Too big or too deep to read: must not crash
+    "x = " + "-" * 100000 + "1", "(" * 5000 + ")" * 5000,
 ]
 
 # Explanations must mention these
@@ -34,6 +41,7 @@ EXPLANATIONS = {
     "try:\n    x = int(input())\nexcept:\n    pass": ["bare `except:`"],
     "UPDATE users SET active = 0": ["every row"],
     "squares = [x * x for x in nums if x > 0]": ["for each", "where"],
+    '""\nx = 1': ["docstring"],   # an empty docstring used to crash
 }
 
 ANNOUNCEMENTS = {

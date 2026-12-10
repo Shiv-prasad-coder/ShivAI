@@ -783,6 +783,12 @@ def get_admin_password():
         return None
 
 
+def password_matches(entered, expected):
+    """Constant-time check that also works with letters like ä and with a
+    number written in secrets (admin_password = 1234)."""
+    return hmac.compare_digest(str(entered).encode("utf-8"), str(expected).encode("utf-8"))
+
+
 REASON_LABELS = {"unknown": "❓ no answer", "partial": "🤔 weak match", "thumbs_down": "👎"}
 
 
@@ -968,7 +974,7 @@ with st.sidebar:
     if admin_password:
         with st.expander("🛠️ Admin"):
             entered = st.text_input("Admin password", type="password", key="admin-pw")
-            if entered and hmac.compare_digest(entered, admin_password):
+            if entered and password_matches(entered, admin_password):
                 db = database()
                 open_count = len(knowledge.top_unanswered(db, limit=100)) if db else 0
                 if st.button(f"Open admin panel ({open_count} open question"
@@ -977,7 +983,7 @@ with st.sidebar:
                     state.admin_open = True
             elif entered:
                 st.error("Wrong password.")
-    if state.get("admin_open") and admin_password and hmac.compare_digest(
+    if state.get("admin_open") and admin_password and password_matches(
             state.get("admin-pw") or "", admin_password):
         admin_dialog()
 

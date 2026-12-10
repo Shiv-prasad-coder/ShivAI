@@ -287,9 +287,17 @@ def _commons_images(query, count, page=1):
 
 # --------------------------------------------------------------- Weather --
 
+# Whole words only ("train for mumbai" and "brain of a human" are not weather).
+# Hot/cold/rain count only as "is it raining in…", "how hot is it in…", so
+# "how to treat a cold in children" is not a weather question. "Climate of
+# India" is left to Wikipedia: it is about the climate, not today's weather.
 WEATHER_REQUEST = re.compile(
-    r"(?:weather|temperature|forecast|raining|rain|hot|cold|climate)\s+"
-    r"(?:like\s+|today\s+|now\s+)?(?:in|at|for|of)\s+([a-z .'-]+)",
+    r"(?:\b(?:weather|temperature|forecast)\b(?:\s+like|\s+today|\s+now|\s+tomorrow)?"
+    r"\s+(?:in|at|for|of)"
+    r"|\b(?:is|will)\s+it\s+(?:be\s+)?(?:rain(?:ing)?|hot|cold|sunny|snow(?:ing)?)"
+    r"(?:\s+today|\s+now|\s+tomorrow)?\s+(?:in|at)"
+    r"|\bhow\s+(?:hot|cold)\s+is\s+it(?:\s+today|\s+now)?\s+(?:in|at))"
+    r"\s+([a-z .'-]+)",
     re.IGNORECASE,
 )
 WEATHER_CODES = {

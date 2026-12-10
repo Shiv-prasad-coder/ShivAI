@@ -24,6 +24,8 @@ EXPECTED = {
     "tell me abt java plz": "tell me about java please", "who r u?": "who are you",
     "kaise ho": "how are you", "kya haal hai": "how are you", "namaste": "hello",
     "shukriya": "thank you", "tum kaun ho": "who are you",
+    "where r you": "where are you", "u know 5+3": "you know 5+3",
+    "wat is 1000 usd in inr": "what is 1000 usd in inr",
 }
 
 # These must stay exactly as typed
@@ -31,6 +33,9 @@ UNCHANGED = [
     "what is python", "who is apj abdul kalam", "his photos", "help", "how", "who",
     "his", "home", "yes", "hello", "hi", "show me taj mahal photos", "what is 25*4",
     "good morning", "define serendipity", "Hike", "Explain recursion",
+    # numbers and letters that are not chat-speak
+    "convert 1000 usd to inr", "10000 km to miles", "what is 1000 + 2000",
+    "what is vitamin d", "what is r", "300 bc history", "y axis meaning", "n queens problem",
 ]
 
 

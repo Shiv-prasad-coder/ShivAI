@@ -186,6 +186,26 @@ class LocalTimeTests(unittest.TestCase):
     def test_time_in_another_city_is_left_to_the_world_clock(self):
         self.assertIsNone(skill_answer("what time is it in tokyo", "Asia/Kolkata"))
 
+class WeatherRequestTests(unittest.TestCase):
+    def test_weather_questions(self):
+        from model.web import weather_request
+        cases = {
+            "weather in delhi": "delhi", "what's the weather like in Paris?": "Paris",
+            "temperature in london today": "london", "is it raining in mumbai": "mumbai",
+            "how hot is it in dubai": "dubai", "forecast for tokyo tomorrow": "tokyo",
+            "will it rain tomorrow in chennai": "chennai",
+        }
+        for question, place in cases.items():
+            with self.subTest(question=question):
+                self.assertEqual(weather_request(question), place)
+
+    def test_not_weather(self):
+        from model.web import weather_request
+        for question in ["next train for mumbai", "structure of the brain of a human",
+                         "how to treat a cold in children", "climate of india",
+                         "hot dogs in new york", "the rain in spain"]:
+            with self.subTest(question=question):
+                self.assertIsNone(weather_request(question))
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

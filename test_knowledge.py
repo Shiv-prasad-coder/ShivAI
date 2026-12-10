@@ -11,8 +11,9 @@ from pathlib import Path
 from streamlit.testing.v1 import AppTest
 
 import model.database as database
-from model import knowledge
+from model import feedback, knowledge
 from model.database import Database
+from unittest import mock
 
 
 class KnowledgeTests(unittest.TestCase):
@@ -96,16 +97,25 @@ class KnowledgeTests(unittest.TestCase):
 class AdminPanelUiTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        os.environ["SHIVAI_DB_PATH"] = str(Path(self.tmp.name) / "test.db")
-        os.environ["SHIVAI_OFFLINE"] = "1"   # no Wikipedia: unknown questions stay unknown
+        # The admin panel imports the old feedback file: use a throwaway one,
+        # never the real feedback/feedback.jsonl
+        file_patch = mock.patch.object(feedback, "FEEDBACK_FILE",
+                                       Path(self.tmp.name) / "feedback.jsonl")
+        file_patch.start()
+        self.addCleanup(file_patch.stop)
+        # Restore the environment afterwards instead of deleting what CI set
+        env_patch = mock.patch.dict(os.environ, {
+            "SHIVAI_DB_PATH": str(Path(self.tmp.name) / "test.db"),
+            "SHIVAI_OFFLINE": "1",   # no Wikipedia: unknown questions stay unknown
+        })
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
         database._shared = None
 
     def tearDown(self):
         if database._shared is not None:
             database._shared._connection.close()
         database._shared = None
-        os.environ.pop("SHIVAI_DB_PATH", None)
-        os.environ.pop("SHIVAI_OFFLINE", None)
         self.tmp.cleanup()
 
     def app(self, admin=True):
@@ -153,6 +163,20 @@ class AdminPanelUiTests(unittest.TestCase):
         at.sidebar.text_input(key="admin-pw").set_value("wrong").run()
         self.assertIn("Wrong password.", [e.value for e in at.sidebar.error])
         self.assertFalse(any(b.key == "open-admin" for b in at.sidebar.button))
+
+    def test_unusual_passwords_do_not_crash(self):
+        at = self.app()
+        at.sidebar.text_input(key="admin-pw").set_value("pässwört").run()
+        self.assertEqual([e.value for e in at.exception], [])
+        self.assertIn("Wrong password.", [e.value for e in at.sidebar.error])
+
+    def test_number_password_in_secrets(self):
+        at = AppTest.from_file("app.py", default_timeout=180)
+        at.secrets["admin_password"] = 1234     # admin_password = 1234 in secrets.toml
+        at.run()
+        at.sidebar.text_input(key="admin-pw").set_value("1234").run()
+        self.assertEqual([e.value for e in at.exception], [])
+        self.assertTrue(any(b.key == "open-admin" for b in at.sidebar.button))
 
     def test_admin_section_hidden_without_a_password_setting(self):
         at = self.app(admin=False)

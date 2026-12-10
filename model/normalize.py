@@ -71,6 +71,16 @@ WORDS = {
     "gimme": "give me", "wanna": "want to", "gonna": "going to", "gotta": "have to",
 }
 
+# Short forms that are also real words or symbols ("vitamin d", "300 bc",
+# "the y axis", "what is r"). They are only expanded when the message is
+# clearly chat-speak: another short form is in it, or the word sits where
+# chat-speak puts it ("y is the sky blue", "where r you").
+AMBIGUOUS = {"r", "y", "n", "d", "bc", "da", "nd"}
+QUESTION_WORDS = {"how", "what", "who", "where", "when", "why", "which", "wat", "wht", "wut",
+                  "hw", "wen", "wer", "whr"}
+HELPING_VERBS = {"is", "are", "do", "does", "did", "not", "so", "would", "should", "can",
+                 "cant", "can't", "dont", "don't", "u", "you", "r", "isnt", "isn't", "was", "were"}
+
 GREETINGS = ["hi", "hey", "hello", "hola", "hiya", "heya", "yo"]
 # Short real words that must not be "corrected" into a greeting
 NOT_GREETINGS = {"his", "him", "hit", "hip", "her", "he", "hey", "hen", "hem", "yes",
@@ -80,10 +90,11 @@ NOT_GREETINGS = {"his", "him", "hit", "hip", "her", "he", "hey", "hen", "hem", "
 
 
 def _squeeze(word):
-    """'hiiii' -> 'hi', 'heyyyy' -> 'hey', 'sooooo' -> 'so', but 'good' stays."""
-    if re.search(r"(.)\1{2,}", word):
-        once = re.sub(r"(.)\1+", r"\1", word)
-        twice = re.sub(r"(.)\1{2,}", r"\1\1", word)
+    """'hiiii' -> 'hi', 'heyyyy' -> 'hey', 'sooooo' -> 'so', but 'good' stays.
+    Only letters are squeezed, so numbers like 1000 are never changed."""
+    if re.search(r"([a-z])\1{2,}", word):
+        once = re.sub(r"([a-z])\1+", r"\1", word)
+        twice = re.sub(r"([a-z])\1{2,}", r"\1\1", word)
         for candidate in (once, twice):
             if candidate in GREETINGS or candidate in WORDS or candidate in PHRASES:
                 return candidate
@@ -128,11 +139,29 @@ def normalize(text):
                                                          "buddy", "bro", "all", "everyone")):
             return greeting if len(words) == 1 else f"{greeting} {words[1]}"
 
-    expanded = [WORDS.get(w, w) for w in words]
+    chat_speak = any(w in WORDS and w not in AMBIGUOUS for w in words)
+    expanded = [_expand(w, i, words, chat_speak) for i, w in enumerate(words)]
     if expanded == re.findall(r"[a-z0-9/']+", bare):
         return original  # nothing changed: keep the user's exact text
 
-    result = " ".join(expanded)
-    if result in PHRASES:
-        return PHRASES[result]
+    joined = " ".join(expanded)
+    if joined in PHRASES:
+        return PHRASES[joined]
+    # Swap the words in place so numbers, + - * / and other symbols are kept
+    replacements = iter(expanded)
+    result = re.sub(r"[a-z0-9/']+", lambda _: next(replacements), bare)
     return result + ("?" if cleaned.endswith("?") else "")
+
+
+def _expand(word, index, words, chat_speak):
+    if word not in WORDS:
+        return word
+    if word not in AMBIGUOUS or chat_speak:
+        return WORDS[word]
+    before = words[index - 1] if index else None
+    after = words[index + 1] if index + 1 < len(words) else None
+    if word == "y" and index == 0 and after in HELPING_VERBS:
+        return WORDS[word]  # "y is the sky blue"
+    if word == "r" and before in QUESTION_WORDS:
+        return WORDS[word]  # "where r you"
+    return word

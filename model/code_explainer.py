@@ -41,7 +41,12 @@ def detect_language(code):
         return "html"
     if re.match(r"\s*(select|insert\s+into|update|delete\s+from|create\s+(table|database|index|view)|"
                 r"alter\s+table|drop\s+(table|database))\b", text, re.I) and re.search(
-                r"\b(from|into|set|values|table|where|database|index|view)\b", text, re.I):
+                r"\b(from|into|set|values|table|where|database|index|view)\b", text, re.I) and (
+            # "update me on the news from today" and "select the best phone from
+            # these" are English: real SQL has capital keywords or SQL symbols
+            re.match(r"\s*(SELECT|INSERT|UPDATE|DELETE|CREATE|ALTER|DROP)\b", text)
+            or re.search(r"[*,=;()]|\b(where|join|group\s+by|order\s+by|values|set)\b", text, re.I)
+            or "\n" in text):
         return "sql"
     if re.search(r"#include\s*<|\bint\s+main\s*\(|\bstd::|\bprintf\s*\(|\bcout\s*<<|\bscanf\s*\(", text):
         return "c"
@@ -51,7 +56,8 @@ def detect_language(code):
                  r"\bString\[\]\s+args\b", text):
         return "java"
     if re.search(r"\b(function\s+\w*\s*\(|const\s+\w+\s*=|let\s+\w+\s*=|var\s+\w+\s*=|"
-                 r"console\.log\s*\(|document\.\w+|=>\s*[{(]?|require\s*\(|export\s+(default\s+)?)", text):
+                 r"console\.log\s*\(|document\.\w+|=>\s*[{(]?|require\s*\(|"
+                 r"export\s+(default|const|let|var|function|class|async|\{))", text):
         if not _parses_as_python(text) or re.search(r"console\.log|=>|function\s", text):
             return "javascript"
     if re.match(r"\s*([.#]?[\w-]+[\w\s.#:>-]*)\{[^{}]*:[^{}]*;?[^{}]*\}", text) and ";" in text:
@@ -65,14 +71,14 @@ def _parses_as_python(text):
     try:
         ast.parse(text)
         return True
-    except (SyntaxError, ValueError):
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
         return False
 
 
 def _looks_like_python(text):
     try:
         tree = ast.parse(text)
-    except (SyntaxError, ValueError):
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
         return False
     if not tree.body:
         return False
@@ -84,9 +90,24 @@ def _looks_like_python(text):
     # "Q: what is python", "Note: call mom" parse as bare type annotations
     if all(isinstance(n, ast.AnnAssign) and n.value is None for n in meaningful):
         return False
+    # "Einstein(1879)", "Python(language)" are names with a note, not code
+    if len(tree.body) == 1 and _is_name_with_note(tree.body[0]):
+        return False
     code_marks = re.search(r"[=():\[\]{}]|^\s*(def|class|import|from|for|while|if|return|print)\b",
                            text, re.M)
     return bool(code_marks)
+
+
+def _is_name_with_note(node):
+    """Capitalised word followed by one plain word or number in brackets."""
+    if not (isinstance(node, ast.Expr) and isinstance(node.value, ast.Call)):
+        return False
+    call = node.value
+    return (isinstance(call.func, ast.Name) and call.func.id[:1].isupper()
+            and not call.keywords and len(call.args) == 1
+            and (isinstance(call.args[0], ast.Name)
+                 or (isinstance(call.args[0], ast.Constant)
+                     and isinstance(call.args[0].value, (int, float)))))
 
 
 def extract_code(message):
@@ -204,7 +225,7 @@ def _describe_statement(node, depth=0, function_name=None):
             text += " with the method" + ("s " if len(methods) > 1 else " ") + ", ".join(
                 f"`{m}()`" for m in methods)
         doc = ast.get_docstring(node)
-        return text + "." + (f" Its description says: _{doc.splitlines()[0]}_" if doc else "")
+        return text + "." + (f" Its description says: _{_first_line(doc)}_" if doc else "")
 
     if isinstance(node, ast.Assign):
         targets = ", ".join(_src(t, 30) for t in node.targets)
@@ -308,7 +329,7 @@ def _describe_function(node):
     text = f"Defines {kind} `{node.name}({', '.join(args)})`"
     doc = ast.get_docstring(node)
     if doc:
-        text += f". Its description says: _{doc.splitlines()[0]}_"
+        text += f". Its description says: _{_first_line(doc)}_"
 
     steps = [_describe_statement(n, 1, node.name) for n in node.body
              if not (isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant))]
@@ -347,6 +368,11 @@ def _python_tips(tree, code):
     return list(dict.fromkeys(tips))[:4]
 
 
+def _first_line(text):
+    lines = text.strip().splitlines()
+    return lines[0] if lines else ""
+
+
 def explain_python(code):
     try:
         tree = ast.parse(code)
@@ -354,8 +380,10 @@ def explain_python(code):
         return (f"This looks like **Python**, but it has a **syntax error** on line {error.lineno}: "
                 f"_{error.msg}_.\n\n```python\n{(error.text or '').rstrip()}\n```\n"
                 "Check for a missing `:` , bracket, quote or wrong indentation.")
+    except (ValueError, RecursionError, MemoryError):
+        return "This code is too large or too deeply nested for me to read."
 
-    functions = [n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    functions =[n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
     classes = [n for n in tree.body if isinstance(n, ast.ClassDef)]
     imports = [n for n in tree.body if isinstance(n, (ast.Import, ast.ImportFrom))]
     lines = len([l for l in code.splitlines() if l.strip()])
@@ -371,7 +399,7 @@ def explain_python(code):
     parts = [f"### 🐍 Python code: {', '.join(overview)}", "**Step by step:**"]
     for node in tree.body:
         if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
-            parts.append(f"- **Line {node.lineno}:** A description (docstring): _{node.value.value.strip().splitlines()[0]}_")
+            parts.append(f"- **Line {node.lineno}:** A description (docstring): _{_first_line(node.value.value)}_")
             continue
         start, end = node.lineno, getattr(node, "end_lineno", node.lineno)
         where = f"Line {start}" if start == end else f"Lines {start}–{end}"
