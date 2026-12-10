@@ -86,8 +86,8 @@ class FeedbackImportTests(unittest.TestCase):
             self.assertEqual(len(list(Path(tmp.name).glob("feedback.imported-*.jsonl"))), 2)
 
 
-class DatabaseDownTests(unittest.TestCase):
-    """Guests can still chat when database calls fail."""
+class AppTestCase(unittest.TestCase):
+    """Runs the app with a throwaway database and no internet."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -103,12 +103,33 @@ class DatabaseDownTests(unittest.TestCase):
         database._shared = None
         self.tmp.cleanup()
 
+
+class DatabaseDownTests(AppTestCase):
+    """Guests can still chat when database calls fail."""
+
     def test_questions_are_answered_when_the_database_fails(self):
         at = AppTest.from_file("app.py", default_timeout=180).run()
         with mock.patch("model.knowledge.find_answer", side_effect=OSError("connection lost")):
             at.chat_input[0].set_value("what is python").run()
         self.assertEqual([e.value for e in at.exception], [])
         self.assertIn("Python", at.chat_message[-1].markdown[0].value)
+
+
+class UnsafeFileNameTests(AppTestCase):
+    """A file named like HTML is shown as text, not run as part of the page."""
+
+    def test_file_names_are_escaped(self):
+        name = '<img src=x onerror="alert(1)">.pdf'
+        at = AppTest.from_file("app.py", default_timeout=180)
+        at.session_state["messages"] = [
+            {"role": "user", "content": "read this", "attachments": [{"name": name, "kind": "document"}]},
+            {"role": "assistant", "content": "Done.", "source": f"file:{name}"},
+        ]
+        at.run()
+        self.assertEqual([e.value for e in at.exception], [])
+        shown = " ".join(m.value for m in at.markdown)
+        self.assertNotIn("<img src=x", shown)
+        self.assertGreaterEqual(shown.count("&lt;img src=x"), 2)   # the chip and the badge
 
 
 if __name__ == "__main__":

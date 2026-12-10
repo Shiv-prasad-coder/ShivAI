@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 import model.database as database
@@ -111,6 +112,8 @@ class AdminPanelUiTests(unittest.TestCase):
         env_patch.start()
         self.addCleanup(env_patch.stop)
         database._shared = None
+        # Wrong admin passwords are counted for the whole server: start each test afresh
+        st.cache_resource.clear()
 
     def tearDown(self):
         if database._shared is not None:
@@ -169,6 +172,29 @@ class AdminPanelUiTests(unittest.TestCase):
         at.sidebar.text_input(key="admin-pw").set_value("pässwört").run()
         self.assertEqual([e.value for e in at.exception], [])
         self.assertIn("Wrong password.", [e.value for e in at.sidebar.error])
+
+    def test_wrong_passwords_are_limited(self):
+        at = self.app()
+        for i in range(5):
+            at.sidebar.text_input(key="admin-pw").set_value(f"guess-{i}").run()
+        # A wrong password left in the box is not counted again on every click
+        at.sidebar.toggle(key="typing").set_value(False).run()
+        at.sidebar.toggle(key="typing").set_value(True).run()
+        # The 6th guess is refused, even the right password, and in a new tab too
+        at.sidebar.text_input(key="admin-pw").set_value("secret-admin").run()
+        self.assertFalse(any(b.key == "open-admin" for b in at.sidebar.button))
+        self.assertTrue(any("Too many wrong passwords" in e.value for e in at.sidebar.error))
+        new_tab = self.app()
+        new_tab.sidebar.text_input(key="admin-pw").set_value("secret-admin").run()
+        self.assertFalse(any(b.key == "open-admin" for b in new_tab.sidebar.button))
+
+    def test_a_wrong_password_left_in_the_box_counts_once(self):
+        at = self.app()
+        at.sidebar.text_input(key="admin-pw").set_value("wrong").run()
+        for _ in range(6):
+            at.sidebar.toggle(key="typing").set_value(_ % 2 == 0).run()
+        at.sidebar.text_input(key="admin-pw").set_value("secret-admin").run()
+        self.assertTrue(any(b.key == "open-admin" for b in at.sidebar.button))
 
     def test_number_password_in_secrets(self):
         at = AppTest.from_file("app.py", default_timeout=180)

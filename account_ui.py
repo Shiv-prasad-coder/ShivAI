@@ -3,8 +3,8 @@
 Login is optional: guests can chat; logged-in users get their chats saved.
 """
 
-import json
 import re
+from datetime import datetime, timezone
 
 import streamlit as st
 
@@ -125,7 +125,28 @@ def open_conversation(conversation_id):
 def _logged_in(user):
     st.session_state.user = {"id": user.id, "username": user.username,
                              "display_name": user.display_name, "email": user.email}
+    st.session_state.logged_in_at = datetime.now(timezone.utc)
     _save_guest_chat_to_account()
+
+
+def _check_still_logged_in():
+    """Log this tab out if the account was deleted, or "log out of all devices",
+    a password change or a reset happened elsewhere after it logged in."""
+    state = st.session_state
+    user, db = current_user(), database()
+    if not user or not db:
+        return
+    try:
+        valid = auth.still_logged_in(db, user["id"], state.get("logged_in_at"))
+    except Exception as error:   # database trouble: don't log people out for it
+        database_failed(error)
+        return
+    if not valid:
+        state.user = None
+        state.session_token = None
+        state.browser_token = ""
+        reset_chat()
+        state.auth_notice = "ended"
 
 
 def _finish(user, notice, remember=False):
@@ -501,9 +522,13 @@ def render_account_sidebar():
     the newest message has been saved."""
     state = st.session_state
     restore_session(_sync_browser())
+    _check_still_logged_in()
     user = current_user()
 
     notice = state.pop("auth_notice", None)
+    if notice == "ended":
+        st.toast("You were logged out because your password was changed or all "
+                 "devices were logged out.", icon="🔒")
     if notice and user:
         messages = {
             "signup": f"Email verified. Welcome, {user['display_name']}! Your chats will be saved.",
@@ -593,8 +618,9 @@ def _render_account_settings(user):
                     database_failed(error)
                     st.error(DB_DOWN)
                 else:
-                    # Other devices are logged out; keep this browser remembered
-                    # (the rerun saves the new key in the browser)
+                    # Other devices are logged out; this tab stays logged in and
+                    # stays remembered (the rerun saves the new key in the browser)
+                    state.logged_in_at = datetime.now(timezone.utc)
                     if state.get("session_token"):
                         _remember_browser(user["id"])
                     state.auth_notice = "password"

@@ -103,6 +103,18 @@ class SessionTests(unittest.TestCase):
         self.db.execute("UPDATE users SET email_verified = 0 WHERE id = ?", (self.user.id,))
         self.assertIsNone(auth.user_from_session(self.db, token))
 
+    def test_open_tabs_end_with_all_logins(self):
+        logged_in_at = self.now
+        self.assertTrue(auth.still_logged_in(self.db, self.user.id, logged_in_at))
+        auth.end_all_sessions(self.db, self.user.id, now=self.now + timedelta(minutes=5))
+        self.assertFalse(auth.still_logged_in(self.db, self.user.id, logged_in_at))
+        # a tab that logged in afterwards is fine
+        self.assertTrue(auth.still_logged_in(self.db, self.user.id, self.now + timedelta(minutes=6)))
+
+    def test_deleted_accounts_are_not_logged_in(self):
+        auth.delete_account(self.db, self.user.id, PASSWORD)
+        self.assertFalse(auth.still_logged_in(self.db, self.user.id, self.now))
+
 
 class RememberMeUiTests(unittest.TestCase):
     def setUp(self):
@@ -193,6 +205,30 @@ class RememberMeUiTests(unittest.TestCase):
         self.assertIsNone(self.logged_in_user(at))
         self.assertIsNone(auth.user_from_session(db, phone))
         self.assertIsNone(auth.user_from_session(db, laptop))
+
+    def test_log_out_of_all_devices_also_ends_open_tabs(self):
+        other_tab = self.browser()
+        self.log_in(other_tab, remember=False)          # no saved key: only the open tab
+        this_tab = self.browser()
+        self.log_in(this_tab, remember=False)
+        this_tab.sidebar.button(key="logout-everywhere").click().run()
+        other_tab.run()
+        self.assertIsNone(self.logged_in_user(other_tab))
+        self.assertEqual([e.value for e in other_tab.exception], [])
+
+    def test_password_change_ends_other_tabs_but_not_this_one(self):
+        other_tab = self.browser()
+        self.log_in(other_tab, remember=False)
+        this_tab = self.browser()
+        self.log_in(this_tab, remember=False)
+        this_tab.sidebar.text_input(key="cp-current").set_value(PASSWORD)
+        this_tab.sidebar.text_input(key="cp-new").set_value("Moonlight2027")
+        this_tab.sidebar.text_input(key="cp-confirm").set_value("Moonlight2027")
+        next(b for b in this_tab.sidebar.button if b.label == "Update password").click().run()
+        this_tab.run()
+        self.assertEqual(self.logged_in_user(this_tab)["username"], "shiv")
+        other_tab.run()
+        self.assertIsNone(self.logged_in_user(other_tab))
 
 
 if __name__ == "__main__":

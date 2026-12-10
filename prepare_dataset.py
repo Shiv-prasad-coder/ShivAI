@@ -1,5 +1,27 @@
+"""One-time converter: dataset/conversations.txt -> dataset/formatted_conversations.txt.
 
+The formatted file now also holds the merged Dolly, small-talk and extra
+conversations (see merge_dataset.py), so this refuses to overwrite it
+unless run with --force, and then keeps a backup copy first.
+
+Run:  python prepare_dataset.py [--force]
+"""
+
+import shutil
+import sys
+from datetime import datetime
 from pathlib import Path
+
+output_file = Path("dataset/formatted_conversations.txt")
+if output_file.exists():
+    if "--force" not in sys.argv:
+        sys.exit(f"{output_file} already exists and would be replaced by only the "
+                 "conversations in dataset/conversations.txt.\n"
+                 "To do it anyway: python prepare_dataset.py --force (a backup is kept).")
+    backup = output_file.with_name(
+        f"formatted_conversations_{datetime.now():%Y%m%d_%H%M%S}_backup.txt")  # git-ignored
+    shutil.copy2(output_file, backup)
+    print("Backup saved:", backup)
 
 # Read original dataset
 input_file = Path("dataset/conversations.txt")
@@ -42,9 +64,7 @@ for example in examples:
 
     formatted_examples.append(formatted)
 
-# Save converted dataset separately
-output_file = Path("dataset/formatted_conversations.txt")
-
+# Save converted dataset
 output_file.write_text(
     "\n\n".join(formatted_examples),
     encoding="utf-8"
@@ -56,7 +76,7 @@ print("Converted examples:", len(formatted_examples))
 print("Output file:", output_file)
 print("\nFirst 3 converted examples:\n")
 
-for example in formatted_examples[3:8]:
+for example in formatted_examples[:3]:
     print(example)
     print("-" * 50)
 formatted_text = output_file.read_text(encoding="utf-8")

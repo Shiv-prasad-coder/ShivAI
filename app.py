@@ -5,6 +5,7 @@ import html
 import json
 import os
 import re
+import threading
 import time
 from datetime import datetime
 
@@ -620,7 +621,7 @@ def badge_html(source):
         css, label = "b-file", f"📄 From {source[5:]}"
     else:
         css, label = BADGES.get(source, ("b-unknown", source or ""))
-    return f'<span class="badge {css}">{label}</span>'
+    return f'<span class="badge {css}">{html.escape(label)}</span>'   # file names come from users
 
 
 def speak(markdown_text):
@@ -657,7 +658,7 @@ def render_attachments(attachments):
             col.image(image["data"], caption=image["name"], width="stretch")
     if others:
         icon = {"document": "📄", "error": "⚠️", "image": "🖼️"}
-        st.markdown("".join(f'<span class="chip">{icon[a["kind"]]} {a["name"]}</span>'
+        st.markdown("".join(f'<span class="chip">{icon[a["kind"]]} {html.escape(a["name"])}</span>'
                             for a in others), unsafe_allow_html=True)
 
 
@@ -675,6 +676,11 @@ def typewriter(text):
     placeholder.markdown(text)
 
 
+def safe_link(url):
+    """Only web links: a "javascript:" link from a picture site could run code."""
+    return url if url and re.match(r"https?://", url, re.I) else "#"
+
+
 def render_web_images(images, source):
     if not images:
         return
@@ -689,7 +695,7 @@ def render_web_images(images, source):
             st.image(image["thumb"], width="stretch")
             credit = html.escape(image.get("credit") or "")
             st.markdown(
-                f'<div class="img-credit"><a href="{html.escape(image["page"] or "#")}" '
+                f'<div class="img-credit"><a href="{html.escape(safe_link(image["page"]))}" '
                 f'target="_blank">{html.escape(image["title"])}</a><br>{credit}</div>',
                 unsafe_allow_html=True)
 
@@ -785,6 +791,53 @@ def get_admin_password():
         return st.secrets.get("admin_password")
     except Exception:  # no secrets file
         return None
+
+
+ADMIN_MAX_TRIES = 5          # wrong admin passwords allowed ...
+ADMIN_TRY_WINDOW = 15 * 60   # ... in this many seconds, across all visitors
+
+
+@st.cache_resource
+def _admin_tries():
+    """Times of recent wrong admin passwords, shared by every visitor (so a new
+    tab or browser doesn't get new tries)."""
+    return {"times": [], "lock": threading.Lock()}
+
+
+def admin_wait_seconds(now=None):
+    """Seconds until the admin password may be tried again (0 = now)."""
+    now = now or time.time()
+    tries = _admin_tries()
+    with tries["lock"]:
+        tries["times"] = [t for t in tries["times"] if now - t < ADMIN_TRY_WINDOW]
+        if len(tries["times"]) < ADMIN_MAX_TRIES:
+            return 0
+        return int(tries["times"][0] + ADMIN_TRY_WINDOW - now) + 1
+
+
+def note_wrong_admin_password():
+    tries = _admin_tries()
+    with tries["lock"]:
+        tries["times"].append(time.time())
+
+
+def check_admin_password(admin_password):
+    """Check the admin box once each time its text changes (not on every rerun,
+    so a wrong password left in the box counts only once)."""
+    state = st.session_state
+    entered = state.get("admin-pw") or ""
+    state.admin_wait = 0
+    if not entered:
+        state.admin_result = None
+        return
+    wait = admin_wait_seconds()
+    if wait:
+        state.admin_result, state.admin_wait = False, wait
+    elif password_matches(entered, admin_password):
+        state.admin_result = True
+    else:
+        state.admin_result = False
+        note_wrong_admin_password()
 
 
 def password_matches(entered, expected):
@@ -925,7 +978,7 @@ if state.get("use_internet", True):
 
 with st.sidebar:
     st.markdown('<div class="side-brand">🤖 <span>ShivAI</span></div>', unsafe_allow_html=True)
-    st.caption("A chatbot built from scratch. No API keys.")
+    st.caption("A chatbot built from scratch, with a small open-source AI. No API keys.")
 
     chat_list_slot = render_account_sidebar()
 
@@ -977,8 +1030,12 @@ with st.sidebar:
     admin_password = get_admin_password()
     if admin_password:
         with st.expander("🛠️ Admin"):
-            entered = st.text_input("Admin password", type="password", key="admin-pw")
-            if entered and password_matches(entered, admin_password):
+            entered = st.text_input("Admin password", type="password", key="admin-pw",
+                                    on_change=check_admin_password, args=(admin_password,))
+            if entered and state.get("admin_result") is None:
+                check_admin_password(admin_password)   # typed before the page loaded
+            wait = state.get("admin_wait")
+            if entered and state.get("admin_result") is True:
                 db = database()
                 try:
                     open_count = len(knowledge.top_unanswered(db, limit=100)) if db else 0
@@ -989,17 +1046,19 @@ with st.sidebar:
                              f"{'s' if open_count != 1 else ''})", key="open-admin",
                              type="primary", width="stretch"):
                     state.admin_open = True
+            elif entered and wait:
+                st.error(f"Too many wrong passwords. Try again in {max(1, round(wait / 60))} min.")
             elif entered:
                 st.error("Wrong password.")
-    if state.get("admin_open") and admin_password and password_matches(
-            state.get("admin-pw") or "", admin_password):
+    if (state.get("admin_open") and admin_password and state.get("admin_result") is True
+            and password_matches(state.get("admin-pw") or "", admin_password)):
         admin_dialog()
 
     with st.expander("ℹ️ How ShivAI works"):
         st.markdown(
             "- **Knowledge base:** finds the closest question among "
             f"{len(retriever.pairs):,} conversations (TF-IDF search).\n"
-            "- **Skills:** math and date/time.\n"
+            "- **Skills:** math, unit conversion and date/time.\n"
             "- **Files:** reads PDFs, Word, text and CSV, and answers with the most "
             "relevant sentences.\n"
             "- **Images:** size, colors, brightness and camera details. It can't "
@@ -1007,11 +1066,14 @@ with st.sidebar:
             "- **Internet** (optional): Wikipedia for questions outside the knowledge "
             "base, Openverse and Wikimedia Commons for pictures, Open-Meteo for "
             "weather, Free Dictionary API for definitions, Frankfurter for exchange "
-            "rates and Google News for headlines.\n"
+            "rates, Google News for headlines and Stack Overflow for coding questions.\n"
+            "- **AI model** (optional): writing tasks and questions nothing else can "
+            "answer go to Qwen2.5-0.5B-Instruct, a small open-source model that runs "
+            "on this server. Its answers are marked as AI-generated and may be wrong.\n"
             "- **Voice:** speech is turned into text on the server with the offline "
             "Vosk model; answers can be read aloud by your browser.\n"
             "- **Memory:** follow-ups like \"when was he born?\" refer to the current topic.\n"
-            "- No AI service or API key is used.\n"
+            "- No paid AI service or API key is used; nothing is sent to an AI company.\n"
             "- 👍/👎 ratings and suggested answers are saved, together with the "
             "question, so the developer can improve ShivAI.\n"
             "- Questions ShivAI couldn't answer are saved (just the question, not who "

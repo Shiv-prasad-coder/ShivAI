@@ -29,7 +29,8 @@ SCHEMA = [
         last_login TEXT,
         failed_attempts INTEGER NOT NULL DEFAULT 0,
         locked_until TEXT,
-        email_verified INTEGER NOT NULL DEFAULT 0
+        email_verified INTEGER NOT NULL DEFAULT 0,
+        logins_ended_at TEXT
     )""",
     """CREATE TABLE IF NOT EXISTS email_codes (
         id {id_type},
@@ -145,6 +146,7 @@ class Database:
         for statement in SCHEMA[:1]:
             self.execute(statement.format(id_type=id_type))
         self._ensure_column("users", "email_verified", "INTEGER NOT NULL DEFAULT 0")
+        self._ensure_column("users", "logins_ended_at", "TEXT")
         for statement in SCHEMA[1:]:
             self.execute(statement.format(id_type=id_type))
 

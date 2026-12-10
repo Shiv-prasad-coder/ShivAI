@@ -412,6 +412,18 @@ def end_session(db, token):
         db.execute("DELETE FROM sessions WHERE token_hash = ?", (_token_hash(token),))
 
 
-def end_all_sessions(db, user_id):
-    """Log out every device of this account."""
+def end_all_sessions(db, user_id, now=None):
+    """Log out every device of this account: remembered logins, and (through
+    still_logged_in) tabs that are open right now."""
     db.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+    db.execute("UPDATE users SET logins_ended_at = ? WHERE id = ?", (_iso(_now(now)), user_id))
+
+
+def still_logged_in(db, user_id, logged_in_at):
+    """False if the account was deleted, or all its logins were ended (log out
+    everywhere, password changed or reset) after this tab logged in."""
+    row = db.query_one("SELECT logins_ended_at FROM users WHERE id = ?", (user_id,))
+    if row is None:
+        return False
+    ended = row["logins_ended_at"]
+    return not (ended and logged_in_at and datetime.fromisoformat(ended) > logged_in_at)
